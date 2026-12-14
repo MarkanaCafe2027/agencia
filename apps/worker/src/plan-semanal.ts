@@ -13,13 +13,17 @@ import type { ReglasEstilo } from '@agencia/estilo';
 /** Una ejecución en curso por más de esto se considera caída (el trabajo dura 30 min como máximo). */
 const MINUTOS_EJECUCION_CAIDA = 45;
 export const CORRECCIONES_ESTILO = 2;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ResultadoPlan =
   | { estado: 'omitida'; motivo: string }
   | { estado: 'ok'; ejecucionId: string; piezas: number; descartadas: string[] }
   | { estado: 'error'; ejecucionId: string; motivo: string };
 
-/** Crea la ejecución, o devuelve null si ya hay un plan_semanal en curso. */
+/**
+ * Crea la ejecución (o toma la que creó el panel, si llega EJECUCION_ID) y devuelve su id;
+ * null si ya hay otro plan_semanal en curso.
+ */
 async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
   const cliente = await deps.db.connect();
   try {
@@ -31,6 +35,18 @@ async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
          and iniciada_en < now() - make_interval(mins => $1)`,
       [MINUTOS_EJECUCION_CAIDA],
     );
+    // Generar plan ahora (HU-05): el panel ya creó la ejecución y pasa su id.
+    const propia = deps.variables.EJECUCION_ID;
+    if (propia && UUID.test(propia)) {
+      const { rowCount: valida } = await cliente.query(
+        `select 1 from ejecuciones where id = $1 and tipo = 'plan_semanal' and estado = 'en_curso'`,
+        [propia],
+      );
+      if (valida) {
+        await cliente.query('commit');
+        return propia;
+      }
+    }
     const { rowCount } = await cliente.query(
       `select 1 from ejecuciones where tipo = 'plan_semanal' and estado = 'en_curso'`,
     );

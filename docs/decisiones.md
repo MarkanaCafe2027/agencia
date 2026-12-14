@@ -14,7 +14,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | B3 | Esquema, catálogo y permisos (3.1 y 3.2) | Hecho el 2026-12-14 con IDs de modelos provisionales | `3721c66` |
 | C1a | Cargar los 10 skills | Hecho el 2026-12-14 | `362fb14` |
 | C1b | Worker de agentes (Paso 4.1, HU-04 y HU-26) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `936c11a` |
-| C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | (este commit) |
+| C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `c2edad7` |
+| C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -88,3 +89,17 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D38. Sin ESLint en el panel por ahora.** `typescript-eslint` no funciona con TypeScript 7 (el del worker, que npm deja en la raíz). El panel usa TypeScript 5, que es el que pide Next. Los tipos se revisan con `npm run typecheck -w @agencia/panel`, que incluye las pruebas; el build de la imagen no las revisa.
 - **D39. Pruebas de pantalla:** Playwright contra `next start` en el puerto 3100, con la base local reiniciada y 5 piezas de ejemplo; dos proyectos, a 1440 y 390 px. Si tu Chromium no es el que instala Playwright, se indica con `PW_CHROMIUM`. Se ejecutan con `npm run e2e` después de `npm run build`.
 - **D40. El panel no se indexa** (`robots.txt` con `Disallow: /` y `noindex`) y no envía el encabezado `X-Powered-By`.
+
+### C2b · Semana y aprobación
+
+- **D41. Esquema y permisos ajustados en su script original**, porque ninguna base fuera de tu computadora los usa todavía: `aprobaciones.accion` admite además `descartar`, `recuperar` y `volver_a_borrador` (`001_esquema.sql`), y `panel_{marca}` puede crear ejecuciones y cambiar su estado (`004_permisos_*.sql`, ver D44). Si ya creaste tu base local, vuelve a crearla con `npm run db:reset:local`.
+- **D42. La revisión de estilo es una sola** en `packages/estilo`: además de `revisarTexto`, ahí están `reglasDesdeFilas` (lee `reglas_estilo`; el worker también la usa ahora) y `separarHashtags` y `unirHashtags`. El panel revisa en vivo en el navegador y otra vez en la API.
+- **D43. «Alerta» de una pieza = su primer fallo de estilo**, calculado al leerla (solo en borrador o aprobada), mientras no exista una columna para eso (D22). «Aprobar todo» omite las piezas con alerta.
+- **D44. Generar plan ahora:** el panel crea la ejecución con el mismo bloqueo que el worker (así puede devolver `ejecucion_id` en el 202 y responder 409 `EJECUCION_EN_CURSO`) y lanza `plan_semanal` con `EJECUCION_ID`; el worker usa esa ejecución en lugar de crear otra. Si el worker no responde, la ejecución queda en error y la API responde 500 `LANZAMIENTO_FALLIDO`. Con `LANZADOR=cloudrun` responde 500 `LANZADOR_NO_DISPONIBLE` hasta el Paso 13. El enlace a la vista 3D lleva a `/{marca}/agencia`, que llega en C3.
+- **D45. Editar:** el texto y los hashtags se editan por separado y se guardan con los hashtags al final del texto (D23). El estilo se revisa solo si cambian el texto o los hashtags; el largo (2,200, o 1,500 en Google), si cambian el texto o la red. Cambiar la red elige la primera cuenta activa de esa red. Una aprobada vuelve a borrador si cambian el texto o la red; si solo cambia la hora, sigue aprobada.
+- **D46. Horas:** aprobar una pieza con la hora vencida responde 400 `HORA_VENCIDA`; el panel lo sabe antes y pide una hora nueva (por defecto, dentro de 30 minutos). Toda hora nueva tiene que ser futura (400 `HORA_PASADA`). Volver a borrador a 5 minutos o menos de su hora responde 409 `ESTADO_INVALIDO`. Las horas se escriben y se muestran en hora de Lima.
+- **D47. Colores de estado:** borrador gris, aprobada celeste y publicada verde Markana (los dos de `tokens.json`); rehaciendo ámbar `#E8A317` y error rojo `#D64545`, que no están en el libro de marca y se usan solo como señal de estado del panel, siempre con la palabra al lado. Descartada va tachada.
+- **D48. Semana:** la semana se elige con `?semana=AAAA-MM-DD` (se lleva a su lunes) y los filtros de red y estado van en la URL. El detalle se abre con `?pieza={id}` como panel lateral (pantalla completa en el celular), así funciona sin JavaScript y el enlace se puede compartir; `/{marca}/pieza/{id}` lo muestra a pantalla completa. En el celular, los días sin piezas no se muestran. El filtro y el ícono de combinación llegan con su columna (Paso 9) y las miniaturas con la Biblioteca (E2): por ahora la API devuelve `combinacion` y `miniatura_url` en `null`.
+- **D49. Descartar:** el motivo es opcional (hasta 1,000 caracteres) y siempre queda en `aprobaciones.comentario`. Si tiene 10 caracteres o más y ya existe la tabla `feedback` (Paso 9), también va ahí con `cambiar = '{todo}'` y `estado = 'listo'`; ese paso debe dar a `panel_{marca}` permiso para insertar en `feedback`.
+- **D50. Aprobar todo** acepta rangos de hasta 31 días y dice, por ejemplo, «4 aprobadas, 2 con alertas por revisar» (y cuántas tenían la hora vencida).
+- **D51. Pruebas de pantalla:** cada archivo carga sus datos (`e2e/datos.ts`) y `e2e/preparar.ts` levanta un worker de mentira en el puerto 3199 para Generar plan ahora.

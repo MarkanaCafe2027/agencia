@@ -137,6 +137,16 @@ describe('HU-04 · plan semanal', () => {
     expect(await contar('select count(*) as n from ejecuciones')).toBe(1);
   });
 
+  it('HU-05: con EJECUCION_ID usa la ejecución que creó el panel, sin crear otra', async () => {
+    const { rows } = await admin.query(
+      `insert into ejecuciones (tipo, estado) values ('plan_semanal', 'en_curso') returning id`,
+    );
+    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const r = await planSemanal(deps(worker, ia, { EJECUCION_ID: rows[0].id }));
+    expect(r).toMatchObject({ estado: 'ok', ejecucionId: rows[0].id });
+    expect(await contar('select count(*) as n from ejecuciones')).toBe(1);
+  });
+
   it('una ejecución en curso de hace más de 45 minutos se da por caída y no bloquea', async () => {
     await admin.query(
       `insert into ejecuciones (tipo, estado, iniciada_en) values ('plan_semanal', 'en_curso', now() - interval '2 hours')`,

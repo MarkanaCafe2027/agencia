@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGLAS_INICIALES, contarEmojis, revisarTexto } from '../src/index.ts';
+import { REGLAS_INICIALES, contarEmojis, reglasDesdeFilas, revisarTexto, separarHashtags, unirHashtags } from '../src/index.ts';
 
 const reglas = REGLAS_INICIALES;
 
@@ -48,5 +48,27 @@ describe('revisarTexto', () => {
 
   it('no confunde una palabra que contiene la frase', () => {
     expect(revisarTexto('Lo descubrimos juntos.', [], reglas)).toEqual([]);
+  });
+});
+
+describe('reglas y hashtags compartidos con el panel', () => {
+  it('reglasDesdeFilas: sin filas, valores iniciales; con filas, las de la tabla', () => {
+    expect(reglasDesdeFilas([])).toEqual(REGLAS_INICIALES);
+    expect(
+      reglasDesdeFilas([
+        { tipo: 'max_emojis', valor: '3' },
+        { tipo: 'frase_prohibida', valor: 'oferta' },
+      ]),
+    ).toEqual({ maxEmojis: 3, maxHashtags: 3, maxExclamaciones: 1, frasesProhibidas: ['oferta'] });
+  });
+
+  it('separa y une los hashtags del final del texto', () => {
+    const texto = 'Un buen café donde estés.\nEscríbenos por WhatsApp.\n\n#MarkanaCafe #CoffeeCart';
+    const r = separarHashtags(texto);
+    expect(r).toEqual({ cuerpo: 'Un buen café donde estés.\nEscríbenos por WhatsApp.', hashtags: ['#MarkanaCafe', '#CoffeeCart'] });
+    expect(unirHashtags(r.cuerpo, r.hashtags)).toBe(texto);
+    expect(separarHashtags('Sin hashtags.')).toEqual({ cuerpo: 'Sin hashtags.', hashtags: [] });
+    expect(separarHashtags('Un #hashtag dentro.')).toEqual({ cuerpo: 'Un #hashtag dentro.', hashtags: [] });
+    expect(unirHashtags('Hola.', [])).toBe('Hola.');
   });
 });

@@ -3,8 +3,18 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { insertarPieza, limpiar, TEXTO_OK } from "./datos";
 
 test.describe.configure({ mode: "serial" });
+
+// 3 borradores y 2 aprobadas en los próximos días.
+test.beforeAll(async () => {
+  const ig = await limpiar();
+  const en = (dias: number) => new Date(Date.now() + dias * 24 * 3600 * 1000);
+  for (const [estado, dias] of [["borrador", 1], ["borrador", 2], ["borrador", 3], ["aprobada", 2], ["aprobada", 1]] as const) {
+    await insertarPieza(ig, estado, en(dias), TEXTO_OK);
+  }
+});
 
 test("HU-01 CA1: al abrir el panel llego a Inicio de la última marca usada (Markana la primera vez)", async ({ page }) => {
   await page.goto("/");

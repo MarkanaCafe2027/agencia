@@ -99,3 +99,44 @@ export function revisarTexto(texto: string, hashtags: string[], reglas: ReglasEs
 
   return fallos;
 }
+
+/**
+ * Reglas a partir de las filas de reglas_estilo ({ tipo, valor }). Sin filas, los valores
+ * iniciales. La usan el worker y el panel, para que revisen con las mismas reglas.
+ */
+export function reglasDesdeFilas(filas: { tipo?: unknown; valor?: unknown }[]): ReglasEstilo {
+  if (!filas.length) return REGLAS_INICIALES;
+  const numero = (tipo: string, porDefecto: number) => {
+    const f = filas.find((x) => x.tipo === tipo);
+    const n = f ? Number(f.valor) : NaN;
+    return Number.isFinite(n) ? n : porDefecto;
+  };
+  return {
+    maxEmojis: numero('max_emojis', REGLAS_INICIALES.maxEmojis),
+    maxHashtags: numero('max_hashtags', REGLAS_INICIALES.maxHashtags),
+    maxExclamaciones: numero('max_exclamaciones', REGLAS_INICIALES.maxExclamaciones),
+    frasesProhibidas: filas.filter((x) => x.tipo === 'frase_prohibida').map((x) => String(x.valor)),
+  };
+}
+
+const SOLO_HASHTAGS = /^(\s*#[\p{L}\p{N}_]+)+\s*$/u;
+
+/**
+ * Separa los hashtags que van al final del texto (D23: el worker los guarda así).
+ * "Hola.\n\n#MarkanaCafe #Lima" → { cuerpo: "Hola.", hashtags: ["#MarkanaCafe", "#Lima"] }.
+ */
+export function separarHashtags(texto: string): { cuerpo: string; hashtags: string[] } {
+  const lineas = texto.replace(/\r\n/g, '\n').split('\n');
+  const hashtags: string[] = [];
+  while (lineas.length && (SOLO_HASHTAGS.test(lineas[lineas.length - 1]) || !lineas[lineas.length - 1].trim())) {
+    const linea = lineas.pop()!;
+    hashtags.unshift(...hashtagsEn(linea));
+  }
+  return { cuerpo: lineas.join('\n').trim(), hashtags };
+}
+
+/** Inverso de separarHashtags: el cuerpo, una línea en blanco y los hashtags. */
+export function unirHashtags(cuerpo: string, hashtags: string[]): string {
+  const c = cuerpo.trim();
+  return hashtags.length ? `${c}\n\n${hashtags.join(' ')}` : c;
+}

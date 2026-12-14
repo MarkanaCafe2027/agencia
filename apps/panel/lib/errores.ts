@@ -21,3 +21,14 @@ export function respuestaDesdeError(e: unknown): Response {
   console.error(e);
   return respuestaError(500, "ERROR_INTERNO", "Algo falló en el servidor. Revisa el Registro.");
 }
+
+/** Lee el cuerpo JSON de una petición (vacío = {}). 400 JSON_INVALIDO si no es un objeto. */
+export async function leerJson(req: Request): Promise<Record<string, unknown>> {
+  const texto = await req.text();
+  if (!texto.trim()) return {};
+  try {
+    const v = JSON.parse(texto);
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch {}
+  throw new ErrorApi(400, "JSON_INVALIDO", "El cuerpo debe ser un objeto JSON.");
+}

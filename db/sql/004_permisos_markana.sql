@@ -16,6 +16,8 @@ grant insert, update on ejecuciones, pasos_ejecucion, piezas, metricas, skill_ve
 grant select on all tables in schema public to panel_markana;
 grant update on marca, agente_config, piezas, cuentas_sociales to panel_markana;
 grant insert on aprobaciones, agente_config to panel_markana;
+-- Generar plan ahora (HU-05): el panel crea la ejecución y se la pasa al worker (D44).
+grant insert, update (estado, terminada_en) on ejecuciones to panel_markana;
 grant execute on function asignar_modelo(text, text, text, numeric) to panel_markana;
 
 -- Avisos: el worker y el panel los crean; el panel los marca como leídos

@@ -103,7 +103,8 @@ create table piezas (
 create table aprobaciones (
   id uuid primary key default gen_random_uuid(),
   pieza_id uuid not null references piezas(id),
-  accion text not null check (accion in ('aprobar','editar','rechazar','pedir_version')),
+  accion text not null check (accion in ('aprobar','editar','rechazar','pedir_version',
+                                        'descartar','recuperar','volver_a_borrador')),
   comentario text, creada_en timestamptz not null default now()
 );
 

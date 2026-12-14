@@ -2,7 +2,7 @@
 //   docker compose up -d db
 //   npm run build -w @agencia/panel
 //   npm run e2e -w @agencia/panel
-// La prueba reinicia la base local y carga piezas de ejemplo (e2e/preparar.ts).
+// La prueba reinicia la base local (e2e/preparar.ts) y cada archivo carga sus datos (e2e/datos.ts).
 // Si tu Chromium no es el que instala Playwright, indica su ruta en PW_CHROMIUM.
 
 import { existsSync } from "node:fs";
@@ -42,6 +42,8 @@ export default defineConfig({
       DB_PORT: process.env.DB_PORT_PRUEBAS ?? "5432",
       DB_PASS_PANEL_MARKANA: process.env.CLAVE_PANEL_MARKANA ?? "",
       DB_PASS_PANEL_CONSULTORA: process.env.CLAVE_PANEL_CONSULTORA ?? "",
+      LANZADOR: "local",
+      WORKER_URL_MARKANA: "http://127.0.0.1:3199", // worker de mentira de e2e/preparar.ts
     },
   },
 });

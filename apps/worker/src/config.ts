@@ -3,7 +3,7 @@
 // el Paso 8, voces en el 8, distritos y demás en el 9) se leen solo si ya existen.
 
 import type { Pool } from 'pg';
-import { REGLAS_INICIALES, type ReglasEstilo } from '@agencia/estilo';
+import { reglasDesdeFilas, type ReglasEstilo } from '@agencia/estilo';
 import { MARCADORES, marcadoresEn, type Marcador } from './marcadores.js';
 import type { ConfigAgente, Dependencias, ModeloIA } from './tipos.js';
 
@@ -59,19 +59,7 @@ function lista(filas: Record<string, unknown>[], campos: string[]): string {
 }
 
 export async function cargarReglasEstilo(db: Pool): Promise<ReglasEstilo> {
-  const filas = await filasDe(db, 'reglas_estilo', 500);
-  if (!filas.length) return REGLAS_INICIALES;
-  const numero = (tipo: string, porDefecto: number) => {
-    const f = filas.find((x) => x.tipo === tipo);
-    const n = f ? Number(f.valor) : NaN;
-    return Number.isFinite(n) ? n : porDefecto;
-  };
-  return {
-    maxEmojis: numero('max_emojis', REGLAS_INICIALES.maxEmojis),
-    maxHashtags: numero('max_hashtags', REGLAS_INICIALES.maxHashtags),
-    maxExclamaciones: numero('max_exclamaciones', REGLAS_INICIALES.maxExclamaciones),
-    frasesProhibidas: filas.filter((x) => x.tipo === 'frase_prohibida').map((x) => String(x.valor)),
-  };
+  return reglasDesdeFilas(await filasDe(db, 'reglas_estilo', 500));
 }
 
 function productosTexto(productos: unknown): string {
