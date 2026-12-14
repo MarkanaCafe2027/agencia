@@ -165,3 +165,6 @@ markana_marca/patrones/
 # Claves y credenciales: nunca en Git
 *.pem
 *-key.json
+
+# Datos locales del emulador de Cloud Storage
+.local/

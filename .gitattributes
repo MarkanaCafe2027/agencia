@@ -1,0 +1,3 @@
+# Los scripts que corren dentro de Linux (Docker) necesitan saltos de línea LF,
+# también cuando el repositorio se clona en Windows.
+*.sh text eol=lf

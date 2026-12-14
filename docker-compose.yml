@@ -1,0 +1,58 @@
+# Servicios locales de la agencia (Paso 2.3 del plan).
+# En local: Postgres 16 y fake-gcs-server. En la nube: Cloud SQL y Cloud Storage.
+# Las claves llegan por los archivos .env* (fuera de Git); ver .env.example.
+
+services:
+  db:
+    image: postgres:16
+    env_file: .env
+    ports: ["5432:5432"]
+    volumes:
+      - datos-db:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+
+  gcs:
+    image: fsouza/fake-gcs-server
+    command: ["-scheme", "http", "-port", "4443", "-public-host", "localhost:4443"]
+    ports: ["4443:4443"]
+    volumes: ["./.local/gcs:/data"]
+
+  worker-markana:
+    build: ./apps/worker
+    command: ["node", "dist/servidor-local.js"]
+    env_file: .env.markana
+    environment:
+      MARCA: markana
+      DB_HOST: db
+      ALMACENAMIENTO: emulador
+      STORAGE_EMULATOR_HOST: http://gcs:4443
+      MEDIOS_MODO: simulado
+    depends_on:
+      db: { condition: service_healthy }
+      gcs: { condition: service_started }
+
+  panel:
+    build: ./apps/panel
+    env_file: .env.panel
+    environment:
+      AUTH_MODO: local
+      LANZADOR: local
+      DB_HOST: db
+      ALMACENAMIENTO: emulador
+      STORAGE_EMULATOR_HOST: http://gcs:4443
+      WORKER_URL_MARKANA: http://worker-markana:8081
+    ports: ["3000:8080"]
+    depends_on: [db, worker-markana]
+
+  programador:
+    build: ./apps/programador
+    environment:
+      TZ: America/Lima
+      WORKER_URL_MARKANA: http://worker-markana:8081
+    depends_on: [worker-markana]
+
+volumes:
+  datos-db:

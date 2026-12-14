@@ -10,6 +10,7 @@
     "node": ">=26.15.0"
   },
   "scripts": {
-    "auditar": "npm audit --omit=dev --audit-level=high"
+    "auditar": "npm audit --omit=dev --audit-level=high",
+    "local:bucket": "node scripts/crear-bucket-local.mjs"
   }
 }
