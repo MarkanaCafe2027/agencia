@@ -21,7 +21,10 @@ services:
     volumes: ["./.local/gcs:/data"]
 
   worker-markana:
-    build: ./apps/worker
+    # Se construye desde la raíz: usa el paquete compartido packages/estilo.
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
     command: ["node", "dist/servidor-local.js"]
     env_file: .env.markana
     environment:

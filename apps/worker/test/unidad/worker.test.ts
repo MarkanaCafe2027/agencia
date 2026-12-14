@@ -1,0 +1,169 @@
+// Pruebas del worker que no necesitan la base: cliente de IA, JSON, validación del plan,
+// marcadores y servidor local.
+
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it } from 'vitest';
+import { llenarMarcadores } from '../../src/config.ts';
+import { costoUsd } from '../../src/especialista.ts';
+import { crearClienteOpenCode, ErrorIA } from '../../src/ia.ts';
+import { extraerJson } from '../../src/json.ts';
+import { validarPlan } from '../../src/piezas.ts';
+import { crearServidor } from '../../src/servidor-local.ts';
+import type { Dependencias, ModeloIA } from '../../src/tipos.ts';
+import { HOY, pieza } from '../ayuda.ts';
+
+const modelo = (cambios: Partial<ModeloIA> = {}): ModeloIA => ({
+  uuid: 'u1', modelId: 'glm-5.3', tipoApi: 'openai', rutaApi: null, precioInUsdMtok: null, precioOutUsdMtok: null, ...cambios,
+});
+
+function fetchFalso(respuesta: unknown, estado = 200) {
+  const llamadas: { url: string; init: RequestInit }[] = [];
+  const fn = (async (url: string, init: RequestInit) => {
+    llamadas.push({ url, init });
+    return new Response(JSON.stringify(respuesta), { status: estado });
+  }) as unknown as typeof fetch;
+  return { fn, llamadas };
+}
+
+const pedido = (m: ModeloIA) => ({
+  agente: 'copywriter', modelo: m, sistema: 'Eres el Copywriter', mensajes: [{ rol: 'user' as const, contenido: 'Hola' }],
+  temperatura: 0.8, maxTokens: 100,
+});
+
+describe('cliente de IA (OpenCode Go)', () => {
+  it('llama con formato OpenAI a la ruta estándar y lee choices y usage', async () => {
+    const f = fetchFalso({ choices: [{ message: { content: '{"ok":1}' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+    const ia = crearClienteOpenCode('https://opencode.ai/inference/go/', 'clave-x', f.fn);
+    const r = await ia.pedir(pedido(modelo()));
+    expect(r).toEqual({ texto: '{"ok":1}', tokensEntrada: 10, tokensSalida: 5 });
+    expect(f.llamadas[0].url).toBe('https://opencode.ai/inference/go/v1/chat/completions');
+    const cuerpo = JSON.parse(String(f.llamadas[0].init.body));
+    expect(cuerpo.messages[0]).toEqual({ role: 'system', content: 'Eres el Copywriter' });
+    expect((f.llamadas[0].init.headers as Record<string, string>).authorization).toBe('Bearer clave-x');
+  });
+
+  it('llama con formato Anthropic y usa la ruta de modelos_ia', async () => {
+    const f = fetchFalso({ content: [{ type: 'text', text: 'hola' }], usage: { input_tokens: 7, output_tokens: 3 } });
+    const ia = crearClienteOpenCode('https://opencode.ai/inference/go', 'clave-x', f.fn);
+    const r = await ia.pedir(pedido(modelo({ tipoApi: 'anthropic', rutaApi: '/anthropic/v1/messages' })));
+    expect(r).toEqual({ texto: 'hola', tokensEntrada: 7, tokensSalida: 3 });
+    expect(f.llamadas[0].url).toBe('https://opencode.ai/inference/go/anthropic/v1/messages');
+    const cuerpo = JSON.parse(String(f.llamadas[0].init.body));
+    expect(cuerpo.system).toBe('Eres el Copywriter');
+    expect(cuerpo.max_tokens).toBe(100);
+    expect((f.llamadas[0].init.headers as Record<string, string>)['x-api-key']).toBe('clave-x');
+  });
+
+  it('convierte un error HTTP en ErrorIA con el estado', async () => {
+    const f = fetchFalso({ error: 'ocupado' }, 503);
+    const ia = crearClienteOpenCode('https://x', 'k', f.fn);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toMatchObject({ name: 'ErrorIA', estado: 503 });
+  });
+
+  it('una respuesta vacía también es un error', async () => {
+    const ia = crearClienteOpenCode('https://x', 'k', fetchFalso({ choices: [{ message: { content: '' } }] }).fn);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toBeInstanceOf(ErrorIA);
+  });
+
+  it('no arranca sin URL o sin clave', () => {
+    expect(() => crearClienteOpenCode('', 'k')).toThrow('OPENCODE_BASE_URL');
+    expect(() => crearClienteOpenCode('https://x', '')).toThrow('OPENCODE_KEY');
+  });
+});
+
+describe('extraerJson', () => {
+  it('acepta JSON con cercas de código o con una frase alrededor', () => {
+    expect(extraerJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
+    expect(extraerJson('Aquí va: {"a":2} listo')).toEqual({ a: 2 });
+  });
+  it('falla si no hay JSON', () => {
+    expect(() => extraerJson('nada')).toThrow('no trae un objeto JSON');
+  });
+});
+
+describe('validarPlan', () => {
+  const plan = (piezas: unknown[]) => ({ semana: HOY, resumen: 'r', piezas });
+
+  it('acepta un plan de 5 a 10 piezas dentro de los 7 días', () => {
+    expect(validarPlan(plan([0, 1, 2, 3, 4].map((n) => pieza(n))), HOY).ok).toBe(true);
+  });
+  it('rechaza menos de 5 o más de 10 piezas', () => {
+    expect(validarPlan(plan([pieza(0)]), HOY)).toMatchObject({ ok: false });
+    expect(validarPlan(plan(Array.from({ length: 11 }, (_, n) => pieza(n))), HOY)).toMatchObject({ ok: false });
+  });
+  it('rechaza el objetivo "visitas" y un modo_fuente viejo', () => {
+    const r = validarPlan(plan([0, 1, 2, 3].map((n) => pieza(n)).concat([pieza(4, { objetivo: 'visitas', modo_fuente: 'desde_foto' })])), HOY);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/objetivo/);
+    expect(!r.ok && r.error).toMatch(/modo_fuente/);
+  });
+  it('acepta linkedin como red', () => {
+    expect(validarPlan(plan([0, 1, 2, 3, 4].map((n) => pieza(n, { red: 'linkedin' }))), HOY).ok).toBe(true);
+  });
+});
+
+describe('llenarMarcadores y costo', () => {
+  it('reemplaza los marcadores y falla si falta uno', () => {
+    expect(llenarMarcadores('Hola {{marca}}', { marca: 'Markana Café' })).toBe('Hola Markana Café');
+    expect(() => llenarMarcadores('{{marca}} {{tono}}', { marca: 'M' })).toThrow('tono');
+    expect(() => llenarMarcadores('{{inventado}}', { inventado: 'x' })).toThrow('inventado');
+  });
+  it('calcula el costo con el precio por millón de tokens', () => {
+    expect(costoUsd(modelo({ precioInUsdMtok: 0.5, precioOutUsdMtok: 2 }), 1000, 500)).toBe(0.0015);
+    expect(costoUsd(modelo(), 1000, 500)).toBeNull();
+  });
+});
+
+describe('servidor local', () => {
+  async function conServidor(prueba: (url: string, terminadas: Promise<{ tarea: string; ok: boolean }>) => Promise<void>) {
+    let avisar!: (v: { tarea: string; ok: boolean }) => void;
+    const terminadas = new Promise<{ tarea: string; ok: boolean }>((r) => (avisar = r));
+    const deps = { log: { info: () => {}, error: () => {} } } as unknown as Dependencias;
+    const servidor = crearServidor(() => deps, (tarea, ok) => avisar({ tarea, ok }));
+    await new Promise<void>((r) => servidor.listen(0, '127.0.0.1', r));
+    const { port } = servidor.address() as AddressInfo;
+    try {
+      await prueba(`http://127.0.0.1:${port}`, terminadas);
+    } finally {
+      servidor.close();
+    }
+  }
+
+  it('responde 400 con el formato de error si la tarea no existe', async () => {
+    await conServidor(async (url) => {
+      const r = await fetch(`${url}/lanzar`, { method: 'POST', body: JSON.stringify({ tarea: 'borrar_todo' }) });
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({
+        error: { codigo: 'TAREA_INVALIDA', mensaje: expect.stringContaining('plan_semanal') },
+      });
+    });
+  });
+
+  it('responde 400 si el cuerpo no es JSON o las variables no son textos', async () => {
+    await conServidor(async (url) => {
+      const a = await fetch(`${url}/lanzar`, { method: 'POST', body: '{no' });
+      expect((await a.json()).error.codigo).toBe('JSON_INVALIDO');
+      const b = await fetch(`${url}/lanzar`, { method: 'POST', body: JSON.stringify({ tarea: 'plan_semanal', variables: { n: 1 } }) });
+      expect((await b.json()).error.codigo).toBe('VARIABLES_INVALIDAS');
+    });
+  });
+
+  it('acepta una tarea con 202 y la corre en segundo plano', async () => {
+    await conServidor(async (url, terminadas) => {
+      const r = await fetch(`${url}/lanzar`, { method: 'POST', body: JSON.stringify({ tarea: 'metricas' }) });
+      expect(r.status).toBe(202);
+      expect(await r.json()).toEqual({ aceptada: true, tarea: 'metricas' });
+      // metricas llega en el Paso 7: termina con error, pero el servidor sigue vivo.
+      expect(await terminadas).toEqual({ tarea: 'metricas', ok: false });
+      expect((await fetch(`${url}/salud`)).status).toBe(200);
+    });
+  });
+
+  it('404 con el formato de error para otras rutas', async () => {
+    await conServidor(async (url) => {
+      const r = await fetch(`${url}/otra`);
+      expect(r.status).toBe(404);
+      expect((await r.json()).error.codigo).toBe('NO_EXISTE');
+    });
+  });
+});

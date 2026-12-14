@@ -1,15 +1,22 @@
 // Prueba de aislamiento de la base (Paso 3.2 del plan) y de los datos de 001 a 004.
-// Necesita la base local corriendo y recién reiniciada:
-//   docker compose up -d db && npm run db:reset:local && npm run test:db
+// Necesita la base local corriendo (la prueba la reinicia al empezar):
+//   docker compose up -d db && npm run test:db
 // Las claves se leen de .env (CLAVE_WORKER_MARKANA, CLAVE_PANEL_MARKANA, ...).
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const RAIZ = join(import.meta.dirname, '..', '..');
 if (existsSync(join(RAIZ, '.env'))) process.loadEnvFile(join(RAIZ, '.env'));
+
+// Empieza siempre desde las bases recién creadas.
+beforeAll(() => {
+  const r = spawnSync('node', ['scripts/reset-db-local.mjs'], { cwd: RAIZ, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(r.stderr);
+});
 
 const HOST = process.env.DB_HOST_PRUEBAS ?? '127.0.0.1';
 const PUERTO = Number(process.env.DB_PORT_PRUEBAS ?? 5432);

@@ -14,6 +14,8 @@ const cargar = () => {
 
 describe('skills:cargar', () => {
   it('la primera vez carga los 10 skills y la segunda no crea versiones', () => {
+    const reset = spawnSync('node', ['scripts/reset-db-local.mjs'], { cwd: RAIZ, encoding: 'utf8' });
+    expect(reset.status, reset.stderr).toBe(0);
     const primera = cargar();
     expect(primera).toMatch(/markana: 10 versiones nuevas/);
     expect(primera).toMatch(/consultora: 10 versiones nuevas/);
