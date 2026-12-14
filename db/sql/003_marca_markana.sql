@@ -128,6 +128,7 @@ values (
   {"nombre": "Bebidas frutales", "para": "niños", "precio": null}
 ]$json$::jsonb,
   $json${
+  "ciudad": "Lima",
   "frase": "Un buen café donde estés",
   "llamados": [
     "Arma tu evento",
@@ -158,6 +159,14 @@ values (
     "foto",
     "texto",
     "contraste"
+  ],
+  "imagen": [
+    "Luz natural de día. La bebida es la protagonista: manos y detalles (latte art, hielo, vasos).",
+    "Fondos de jardín, madera o lino, claros y con tonos verdes. Con IA, también fondos blancos o negros con mucho aire.",
+    "Nunca flash, noche, filtros fuertes, sepia, estilo vintage, marrones, tonos tierra ni fondos desordenados.",
+    "Nunca caras de invitados sin su permiso. Sin personas generadas en primer plano: como mucho manos.",
+    "Nunca logos inventados o redibujados por la IA. El logo y el texto se ponen después con las plantillas: post producto, post frase, post evento, post testimonio, historia encuesta, historia reserva, historia menú.",
+    "LinkedIn en 1200x1200 y 1200x627."
   ]
 }$json$::jsonb
 );

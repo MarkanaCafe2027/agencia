@@ -14,7 +14,9 @@
     "auditar": "npm audit --omit=dev --audit-level=high",
     "local:bucket": "node scripts/crear-bucket-local.mjs",
     "db:reset:local": "node scripts/reset-db-local.mjs",
-    "test:db": "vitest run --config vitest.config.ts"
+    "test:db": "vitest run --project db",
+    "skills:cargar": "node scripts/cargar-skills.mjs",
+    "test": "vitest run --project unidad"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
