@@ -15,7 +15,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C1a | Cargar los 10 skills | Hecho el 2026-12-14 | `362fb14` |
 | C1b | Worker de agentes (Paso 4.1, HU-04 y HU-26) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `936c11a` |
 | C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `c2edad7` |
-| C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | (este commit) |
+| C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | `e9e75c9` |
+| C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Siguiente | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
