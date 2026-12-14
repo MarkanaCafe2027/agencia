@@ -161,3 +161,7 @@ vite.config.ts.timestamp-*
 markana_marca/logos/
 markana_marca/referencias/
 markana_marca/patrones/
+
+# Claves y credenciales: nunca en Git
+*.pem
+*-key.json

@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - "/apps/worker"
+      - "/apps/panel"
+      - "/apps/programador"
+    schedule:
+      interval: weekly
