@@ -17,7 +17,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `c2edad7` |
 | C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | `e9e75c9` |
 | C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 | `2b245e5` |
-| C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14 | (este commit) |
+| C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14. Si ya tenías la base local, `npm run db:reset:local` | `e93d1c6` |
+| D2 | Publicador, paquetes y métricas (Paso 7, HU-24, HU-25 y HU-27) | Siguiente (D1 es tuyo: app de Meta y token) | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
