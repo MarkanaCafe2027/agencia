@@ -1,8 +1,9 @@
-// POST /api/{marca}/piezas/{id}/aprobar | volver-a-borrador | descartar | recuperar (HU-08 y HU-11).
+// POST /api/{marca}/piezas/{id}/aprobar | volver-a-borrador | descartar | recuperar (HU-08 y HU-11)
+// | reintentar | a-paquete (HU-24).
 import { rutaDeMarca } from "@/lib/api";
 import { db } from "@/lib/db";
 import { ErrorApi, leerJson } from "@/lib/errores";
-import { aprobar, descartar, recuperar, volverABorrador } from "@/lib/piezas";
+import { aPaquete, aprobar, descartar, recuperar, reintentar, volverABorrador } from "@/lib/piezas";
 
 type P = { marca: string; id: string; accion: string };
 
@@ -18,6 +19,10 @@ export const POST = rutaDeMarca<P>(async (req, { marca, params }) => {
       return Response.json(await descartar(pool, params.id, cuerpo));
     case "recuperar":
       return Response.json(await recuperar(pool, params.id));
+    case "reintentar":
+      return Response.json(await reintentar(pool, params.id));
+    case "a-paquete":
+      return Response.json(await aPaquete(pool, params.id));
     default:
       throw new ErrorApi(404, "NO_EXISTE", `La acción "${params.accion}" no existe.`);
   }

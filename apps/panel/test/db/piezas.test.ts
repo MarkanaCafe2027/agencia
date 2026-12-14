@@ -330,6 +330,39 @@ describe('HU-11 · Descartar y recuperar', () => {
   });
 });
 
+describe('HU-24 · Reintentar y Pasar a paquete', () => {
+  it('Reintentar: una pieza con error vuelve a aprobada con hora ahora y sin el error', async () => {
+    const id = await pieza('error', '2026-12-13T15:00:00Z');
+    await admin.query(`update piezas set error = 'token vencido' where id = $1`, [id]);
+    expect((await P.detallePieza(panel(), id, AHORA)).acciones).toMatchObject({ reintentar: true, a_paquete: true, aprobar: false });
+    const r = await rutaAccion.POST(new Request('http://panel/x', { method: 'POST' }), {
+      params: Promise.resolve({ marca: 'markana', id, accion: 'reintentar' }),
+    });
+    expect(r.status).toBe(200);
+    const d = await r.json();
+    expect(d).toMatchObject({ estado: 'aprobada', error: null });
+    expect(Math.abs(new Date(d.programada_para).getTime() - Date.now())).toBeLessThan(10_000);
+    expect(await acciones(id)).toEqual([{ accion: 'reintentar', comentario: null }]);
+    await rechaza(P.reintentar(panel(), id, AHORA), 409, 'ESTADO_INVALIDO');
+  });
+
+  it('Pasar a paquete: queda aprobada para publicar a mano, y ya no lo ofrece', async () => {
+    const id = await pieza('error', '2026-12-13T15:00:00Z');
+    await admin.query(`update piezas set error = 'archivo inválido', aviso_paquete_en = now() where id = $1`, [id]);
+    const d = await P.aPaquete(panel(), id, AHORA);
+    expect(d).toMatchObject({ estado: 'aprobada', manual: true, error: null, programada_para: AHORA.toISOString() });
+    expect(d.acciones.a_paquete).toBe(false);
+    expect((await admin.query('select aviso_paquete_en from piezas where id = $1', [id])).rows[0].aviso_paquete_en).toBeNull();
+    expect(await acciones(id)).toEqual([{ accion: 'a_paquete', comentario: null }]);
+
+    // Una aprobada con hora futura la conserva.
+    const futura = await pieza('aprobada', '2026-12-16T15:00:00Z');
+    expect((await P.aPaquete(panel(), futura, AHORA)).programada_para).toBe('2026-12-16T15:00:00.000Z');
+    // Un borrador no se pasa a paquete.
+    await rechaza(P.aPaquete(panel(), await pieza('borrador', '2026-12-16T15:00:00Z'), AHORA), 409, 'ESTADO_INVALIDO');
+  });
+});
+
 describe('HU-05 · Generar plan ahora', () => {
   it('CA1 y CA3: crea la ejecución, lanza el trabajo con su id y no toca los borradores', async () => {
     const borrador = await pieza('borrador', '2026-12-16T15:00:00Z');

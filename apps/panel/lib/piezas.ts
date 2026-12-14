@@ -1,5 +1,5 @@
 // Piezas desde el panel: Semana (HU-06), aprobar (HU-08), aprobar todo (HU-09), editar (HU-10),
-// descartar y recuperar (HU-11). Cada cambio de estado sigue la tabla de transiciones de las
+// descartar y recuperar (HU-11), y Reintentar y Pasar a paquete de una pieza con error (HU-24). Cada cambio de estado sigue la tabla de transiciones de las
 // reglas técnicas comunes; cualquier otro responde 409 ESTADO_INVALIDO. Cada transición hecha
 // desde el panel deja una fila en aprobaciones. `ahora` se recibe para poder probar con fechas fijas.
 
@@ -14,7 +14,7 @@ export const ESTADOS = ["borrador", "aprobada", "publicada", "descartada", "erro
 export type Estado = (typeof ESTADOS)[number];
 export const REDES = ["instagram", "facebook", "tiktok", "whatsapp", "google_business", "web", "linkedin"] as const;
 
-export type Accion = "aprobar" | "volver_a_borrador" | "descartar" | "recuperar";
+export type Accion = "aprobar" | "volver_a_borrador" | "descartar" | "recuperar" | "reintentar" | "a_paquete";
 
 /** Transiciones que hace el panel en este bloque. Las del worker y el publicador llegan con sus pasos. */
 export const TRANSICIONES: Record<Accion, { desde: Estado[]; hacia: Estado; verbo: string }> = {
@@ -22,6 +22,10 @@ export const TRANSICIONES: Record<Accion, { desde: Estado[]; hacia: Estado; verb
   volver_a_borrador: { desde: ["aprobada"], hacia: "borrador", verbo: "volver a borrador" },
   descartar: { desde: ["borrador", "aprobada"], hacia: "descartada", verbo: "descartar" },
   recuperar: { desde: ["descartada"], hacia: "borrador", verbo: "recuperar" },
+  // HU-24: el publicador deja la pieza en error; Reintentar la vuelve a aprobada con hora ahora y
+  // sale en la siguiente corrida. Pasar a paquete la deja aprobada pero para publicar a mano (D74).
+  reintentar: { desde: ["error"], hacia: "aprobada", verbo: "reintentar" },
+  a_paquete: { desde: ["error", "aprobada"], hacia: "aprobada", verbo: "pasar a paquete" },
 };
 const EDITABLES: Estado[] = ["borrador", "aprobada"];
 
@@ -162,11 +166,24 @@ export interface DetallePieza {
   prompt_imagen: string | null;
   guion_video: string | null;
   archivo: string | null;
+  /** Publicación: enlace, último error y si va como paquete manual. */
+  enlace: string | null;
+  error: string | null;
+  manual: boolean;
+  etiqueta_ia: boolean;
   alertas: string[];
   limite_texto: number;
   redes_activas: { red: string; handle: string }[];
   historial: { accion: string; comentario: string | null; creada_en: string }[];
-  acciones: { aprobar: boolean; volver_a_borrador: boolean; descartar: boolean; recuperar: boolean; editar: boolean };
+  acciones: {
+    aprobar: boolean;
+    volver_a_borrador: boolean;
+    descartar: boolean;
+    recuperar: boolean;
+    editar: boolean;
+    reintentar: boolean;
+    a_paquete: boolean;
+  };
 }
 
 function idValido(id: string) {
@@ -206,6 +223,10 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
     prompt_imagen: p.prompt_imagen,
     guion_video: p.guion_video,
     archivo: p.archivo,
+    enlace: p.enlace,
+    error: p.error,
+    manual: p.manual,
+    etiqueta_ia: p.etiqueta_ia,
     alertas: fallosDe(texto, reglas),
     limite_texto: p.red === "google_business" ? LIMITE_TEXTO_GOOGLE : LIMITE_TEXTO,
     redes_activas: redes.rows,
@@ -217,6 +238,9 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
       descartar: puede("descartar"),
       recuperar: puede("recuperar"),
       editar: EDITABLES.includes(p.estado),
+      reintentar: puede("reintentar"),
+      // Solo tiene sentido en las redes que publican solas y si todavía no va a mano.
+      a_paquete: puede("a_paquete") && p.publica_auto && !p.manual && ["instagram", "facebook"].includes(p.red),
     },
   };
 }
@@ -334,6 +358,32 @@ export async function recuperar(db: pg.Pool, id: string, ahora: Date = new Date(
     exigirTransicion(p, "recuperar");
     await c.query(`update piezas set estado = 'borrador' where id = $1`, [id]);
     await registrar(c, id, "recuperar");
+  });
+  return detallePieza(db, id, ahora);
+}
+
+/** HU-24: Reintentar. La pieza con error vuelve a aprobada con hora ahora: sale en la siguiente corrida. */
+export async function reintentar(db: pg.Pool, id: string, ahora: Date = new Date()) {
+  await enTransaccion(db, async (c) => {
+    const p = await bloquear(c, id);
+    exigirTransicion(p, "reintentar");
+    await c.query(`update piezas set estado = 'aprobada', programada_para = $2, error = null where id = $1`, [id, ahora]);
+    await registrar(c, id, "reintentar");
+  });
+  return detallePieza(db, id, ahora);
+}
+
+/** HU-24: Pasar a paquete. Queda aprobada para publicar a mano desde Publicar (D2b). */
+export async function aPaquete(db: pg.Pool, id: string, ahora: Date = new Date()) {
+  await enTransaccion(db, async (c) => {
+    const p = await bloquear(c, id);
+    exigirTransicion(p, "a_paquete");
+    const hora = p.programada_para && p.programada_para.getTime() > ahora.getTime() ? p.programada_para : ahora;
+    await c.query(
+      `update piezas set estado = 'aprobada', manual = true, error = null, programada_para = $2, aviso_paquete_en = null where id = $1`,
+      [id, hora],
+    );
+    await registrar(c, id, "a_paquete");
   });
   return detallePieza(db, id, ahora);
 }

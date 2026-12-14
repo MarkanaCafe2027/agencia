@@ -16,6 +16,9 @@ const ACCION: Record<string, string> = {
   volver_a_borrador: "Volvió a borrador",
   rechazar: "Rechazada",
   pedir_version: "Pidió otra versión",
+  reintentar: "Reintentar publicación",
+  a_paquete: "Pasó a paquete",
+  publicada_manual: "Publicada a mano",
 };
 
 function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
@@ -49,8 +52,21 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
           {e.etiqueta}
         </span>
         {pieza.programada_para && <span className="text-gris">· {fechaHoraLarga(pieza.programada_para)}</span>}
-        <span className="text-gris">· {pieza.publica_auto ? "se publica sola" : "publicación manual"}</span>
+        <span className="text-gris">· {pieza.publica_auto && !pieza.manual ? "se publica sola" : "publicación manual"}</span>
       </p>
+
+      {pieza.error && (
+        <p role="note" data-testid="error-publicacion" className="mt-3 rounded-lg border-2 border-[#D64545] p-2 text-sm">
+          <span className="font-semibold">No se pudo publicar:</span> {pieza.error}
+        </p>
+      )}
+      {pieza.enlace && (
+        <p className="mt-3 text-sm">
+          <a href={pieza.enlace} target="_blank" rel="noopener noreferrer" className="font-semibold underline" data-testid="enlace-publicacion">
+            Ver la publicación
+          </a>
+        </p>
+      )}
 
       {pieza.alertas.length > 0 && (
         <ul className="mt-3 rounded-lg bg-menta-claro p-2 text-sm" data-testid="alertas">

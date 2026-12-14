@@ -63,6 +63,7 @@ create table cuentas_sociales (
     ('instagram','facebook','tiktok','whatsapp','google_business','web','linkedin')),
   handle text not null,
   secreto text,                                  -- nombre del secreto en Secret Manager
+  id_cuenta text,                                -- id de Meta: usuario de Instagram o página de Facebook (D72)
   publica_auto boolean not null default false,
   activa boolean not null default true
 );
@@ -97,6 +98,12 @@ create table piezas (
   estado text not null default 'borrador'
     check (estado in ('borrador','aprobada','publicada','descartada','error')),
   programada_para timestamptz, publicada_en timestamptz, id_externo text,
+  -- Publicación (Paso 7, D72): enlace de la publicación, mensaje del último error, si se hizo
+  -- con IA, si va como paquete manual aunque la red publique sola, y cuándo se avisó el paquete.
+  enlace text, error text,
+  etiqueta_ia boolean not null default false,
+  manual boolean not null default false,
+  aviso_paquete_en timestamptz,
   creada_en timestamptz not null default now()
 );
 
@@ -104,7 +111,8 @@ create table aprobaciones (
   id uuid primary key default gen_random_uuid(),
   pieza_id uuid not null references piezas(id),
   accion text not null check (accion in ('aprobar','editar','rechazar','pedir_version',
-                                        'descartar','recuperar','volver_a_borrador')),
+                                        'descartar','recuperar','volver_a_borrador',
+                                        'reintentar','a_paquete','publicada_manual')),
   comentario text, creada_en timestamptz not null default now()
 );
 

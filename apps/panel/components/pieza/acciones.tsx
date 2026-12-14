@@ -2,6 +2,7 @@
 
 // Botones de una pieza: Aprobar (pide hora nueva si la suya ya pasó, HU-08), Volver a borrador,
 // Descartar con motivo opcional y Recuperar (HU-11). Editar abre el editor (HU-10).
+// Con error de publicación: Reintentar y Pasar a paquete (HU-24).
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -88,6 +89,16 @@ export function AccionesPieza({ marca, pieza, reglas }: { marca: string; pieza: 
         {pieza.acciones.descartar && (
           <button type="button" disabled={ocupado} onClick={() => setModo("descartar")} className={`${boton} border-2 border-negro`}>
             Descartar
+          </button>
+        )}
+        {pieza.acciones.reintentar && (
+          <button type="button" disabled={ocupado} onClick={() => hacer("reintentar")} className={`${boton} bg-acento text-sobre-acento`}>
+            Reintentar
+          </button>
+        )}
+        {pieza.acciones.a_paquete && (
+          <button type="button" disabled={ocupado} onClick={() => hacer("a-paquete")} className={`${boton} border-2 border-negro`}>
+            Pasar a paquete
           </button>
         )}
         {pieza.acciones.recuperar && (

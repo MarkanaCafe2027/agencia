@@ -18,7 +18,9 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | `e9e75c9` |
 | C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 | `2b245e5` |
 | C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14. Si ya tenías la base local, `npm run db:reset:local` | `e93d1c6` |
-| D2 | Publicador, paquetes y métricas (Paso 7, HU-24, HU-25 y HU-27) | Siguiente (D1 es tuyo: app de Meta y token) | — |
+| D2a | Publicador de Instagram y Facebook, Reintentar y Pasar a paquete (Paso 7, HU-24) | Hecho el 2026-12-14. `npm run db:reset:local` y llenar `cuentas_sociales.id_cuenta` | (este commit) |
+| D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Siguiente | — |
+| D2c | Métricas, Resultados e informe del Analista (HU-27) | Pendiente | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -132,3 +134,15 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D69. Repetición a 10x:** se elige una de las últimas 20 ejecuciones terminadas; cada paso aparece pensando a su hora de inicio y cambia a su estado final a su hora de término, 10 veces más rápido. Durante la repetición se ignoran los eventos en vivo; «Volver a en vivo» pide la foto actual.
 - **D70. Rendimiento:** `dpr={[1, 1.5]}`; `frameloop="demand"` cuando nadie piensa ni hay repetición. Mientras se anima, `PerformanceMonitor` de Drei mide en ventanas de 5 s y, si baja de 20 cuadros por segundo, quita las sombras. La escena se carga con `dynamic(..., { ssr: false })`. Librerías: `three` 0.187, `@react-three/fiber` 9.8 y `@react-three/drei` 10.7.
 - **D71. Menú:** «Agencia» va entre Semana y Publicar.
+
+### D2a · Publicador (Paso 7, HU-24)
+
+- **D72. D2 se parte en tres:** D2a (publicador del worker y los botones Reintentar y Pasar a paquete), D2b (pantalla Publicar con los paquetes manuales, HU-25) y D2c (métricas, Resultados e informe del Analista, HU-27). D1 (app de Meta y token) lo haces tú.
+- **D73. Esquema:** `cuentas_sociales.id_cuenta` guarda el id de la cuenta de Instagram o de la página de Facebook a la que se publica (sin él, la pieza queda en error con ese motivo). `piezas` suma `enlace` (permalink), `error` (motivo legible), `etiqueta_ia`, `manual` (pasada a paquete) y `aviso_paquete_en`. `aprobaciones.accion` admite `reintentar`, `a_paquete` y `publicada_manual`. Si ya tienes tu base local, `npm run db:reset:local`.
+- **D74. Publicador (`apps/worker/src/publicador.ts` y `meta.ts`):** toma de a una las piezas aprobadas con hora vencida, con `for update skip locked`, así dos publicadores a la vez nunca publican la misma (CA4). Instagram: crea el contenedor (`image_url`, o `video_url` con `REELS` o `STORIES`), espera a que esté `FINISHED` preguntando cada 10 s (hasta 5 minutos con video, 1 con imagen; CA2), publica y guarda `id_externo` y el permalink. Facebook: `/photos`, `/videos` o `/feed`. Graph API `v23.0` por defecto (`META_GRAPH_VERSION`).
+- **D75. Errores (CA3):** si Meta falla, la pieza queda en `error` con el motivo (con «token vencido» delante si es el código 190) y llega un aviso a la campana que lleva a la pieza. En la pieza se ve el motivo y los botones **Reintentar** (vuelve a aprobada con hora ahora; CA5) y **Pasar a paquete** (queda aprobada con `manual = true` y sale en la pantalla Publicar de D2b). Las dos acciones quedan en el historial.
+- **D76. Van como paquete y no por API:** TikTok, WhatsApp, Google Business y LinkedIn (como dice el plan); los carruseles, hasta que se arme el carrusel por API; y las piezas con `etiqueta_ia`, porque «Información de IA» todavía no se puede marcar por API (`META_ETIQUETA_IA=true` lo activa cuando Meta lo permita; se revisa en D3). A la hora de cada paquete llega un aviso «hora de publicar en …», una sola vez.
+- **D77. Modo simulado:** con `PUBLICAR_REAL` distinto de `true` no se llama a Meta: la pieza pasa a publicada con `id_externo = simulado-…`. Así se prueba en local sin token.
+- **D78. Dirección del archivo:** Meta descarga la imagen o el video desde una URL pública. Si `archivo_url` ya es `https://`, se usa tal cual; en local se arma la del emulador de Storage (que Meta no alcanza: en local solo sirve el modo simulado); en la nube, las URL firmadas llegan en el Paso 13. La prueba real (D4) necesita una URL pública.
+- **D79. Cuándo corre:** `docker compose exec worker-markana node dist/lanzar.js publicar` lo corre a mano; el programa cada 5 minutos llega con `apps/programador`. La tarea `metricas` responde «se construye en D2c».
+
