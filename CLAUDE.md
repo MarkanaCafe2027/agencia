@@ -16,6 +16,7 @@ Los PDF originales están junto a cada `.md` en `docs/`. Si el texto de un `.md`
 ## Cómo trabajar
 
 - Cada pieza se construye **ya con las reglas de marca y las correcciones de abajo**. No hay un paso aparte para parchearlas después.
+- Cada decisión que se aparta del plan o lo completa se anota en `docs/decisiones.md` (con su número) en el mismo commit, junto con el estado del bloque. También se actualiza el plan de ejecución (estado y qué se hizo).
 - Antes de crear o cambiar archivos, di cuáles vas a tocar. Muestra el diff de los cambios grandes antes de guardar.
 - Cada historia se cierra con pruebas: Vitest para lógica y API; Playwright para pantallas a 1440 y 390 px.
 - Ninguna clave va en el código ni en Git: solo variables de entorno (`.env*` está en `.gitignore`).
