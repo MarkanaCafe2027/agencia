@@ -3,6 +3,7 @@
 // fechas_clave en el 9) se leen solo si ya existen; mientras tanto la tarjeta muestra 0
 // o "sin límite".
 
+import { condicionPaquete, REDES_AUTOMATICAS } from "./paquetes";
 import type pg from "pg";
 import { gastoDelMes, tablaExiste } from "./gasto";
 
@@ -54,10 +55,10 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
               and coalesce(programada_para, creada_en) >= semana.inicio
               and coalesce(programada_para, creada_en) < semana.inicio + interval '14 days')::int as por_revisar,
          (select count(*) from piezas p join cuentas_sociales c on c.id = p.cuenta_social_id
-            where p.estado = 'aprobada' and not c.publica_auto
+            where ${condicionPaquete("$2")}
               and p.programada_para <= $1::timestamptz)::int as paquetes,
          (select count(*) from piezas where estado = 'rehaciendo')::int as alternativas`,
-      [t],
+      [t, REDES_AUTOMATICAS],
     ),
     pool.query(
       `select p.id, p.formato, c.red, c.handle, p.programada_para

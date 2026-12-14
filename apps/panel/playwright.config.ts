@@ -46,6 +46,8 @@ export default defineConfig({
       WORKER_URL_MARKANA: "http://127.0.0.1:3199", // worker de mentira de e2e/preparar.ts
       // El canal en vivo se cierra cada 6 s para probar que el navegador reconecta solo (HU-32 CA3).
       EVENTOS_DURACION_MS: "6000",
+      ALMACENAMIENTO: "emulador",
+      STORAGE_EMULATOR_HOST: "http://127.0.0.1:3198",
     },
   },
 });

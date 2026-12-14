@@ -60,6 +60,13 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
           <span className="font-semibold">No se pudo publicar:</span> {pieza.error}
         </p>
       )}
+      {pieza.estado === "aprobada" && !(pieza.publica_auto && !pieza.manual) && (
+        <p className="mt-3 text-sm">
+          <a href={`/${marca}/publicar?pieza=${pieza.id}`} className="font-semibold underline" data-testid="ir-a-publicar">
+            Ver el paquete en Publicar
+          </a>
+        </p>
+      )}
       {pieza.enlace && (
         <p className="mt-3 text-sm">
           <a href={pieza.enlace} target="_blank" rel="noopener noreferrer" className="font-semibold underline" data-testid="enlace-publicacion">

@@ -19,8 +19,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 | `2b245e5` |
 | C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14. Si ya tenías la base local, `npm run db:reset:local` | `e93d1c6` |
 | D2a | Publicador de Instagram y Facebook, Reintentar y Pasar a paquete (Paso 7, HU-24) | Hecho el 2026-12-14. `npm run db:reset:local` y llenar `cuentas_sociales.id_cuenta` | `55919ff` |
-| D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Siguiente | — |
-| D2c | Métricas, Resultados e informe del Analista (HU-27) | Pendiente | — |
+| D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | (este commit) |
+| D2c | Métricas, Resultados e informe del Analista (HU-27) | Siguiente | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -145,4 +145,13 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D77. Modo simulado:** con `PUBLICAR_REAL` distinto de `true` no se llama a Meta: la pieza pasa a publicada con `id_externo = simulado-…`. Así se prueba en local sin token.
 - **D78. Dirección del archivo:** Meta descarga la imagen o el video desde una URL pública. Si `archivo_url` ya es `https://`, se usa tal cual; en local se arma la del emulador de Storage (que Meta no alcanza: en local solo sirve el modo simulado); en la nube, las URL firmadas llegan en el Paso 13. La prueba real (D4) necesita una URL pública.
 - **D79. Cuándo corre:** `docker compose exec worker-markana node dist/lanzar.js publicar` lo corre a mano; el programa cada 5 minutos llega con `apps/programador`. La tarea `metricas` responde «se construye en D2c».
+
+### D2b · Publicar (HU-25)
+
+- **D80. Archivos en el panel:** en local (`ALMACENAMIENTO=emulador`) el panel lee el archivo del emulador y lo sirve él mismo, como dice el plan (2.3): el emulador no firma URLs. Cada marca lee solo su bucket: `BUCKET_MARKANA` y `BUCKET_CONSULTORA`, o `markana-local` y `consultora-local` en local. La ruta del archivo no puede salirse del bucket (`..`). En la nube la descarga responde 501 hasta que lleguen las URL firmadas (Paso 13).
+- **D81. Qué es un paquete:** una pieza aprobada que el publicador no publica solo: su cuenta tiene `publica_auto = false`, no es Instagram ni Facebook, se pasó a paquete (`manual`) o es un carrusel. La misma condición (`lib/paquetes.ts`) cuenta los «Paquetes pendientes» de Inicio, que antes miraba solo `publica_auto` (D36). Las piezas con etiqueta de IA aparecen cuando el publicador las pasa a paquete a su hora (D76).
+- **D82. Pantalla Publicar:** paquetes de hoy y los próximos 7 días (días completos de Lima) y, arriba, todos los vencidos sin publicar, con borde y la palabra «Vencido» en ámbar (D47). Cada paquete trae vista previa, Descargar, Copiar texto y «Ya lo publiqué» con el enlace opcional. `?pieza={id}` resalta el paquete al que lleva el aviso. El detalle de una pieza que va a mano enlaza a su paquete.
+- **D83. API:** `GET /api/{marca}/paquetes?desde&hasta` (por defecto hoy y 7 días; como mucho 31; si no, 400 `RANGO_INVALIDO`); `GET /api/{marca}/paquetes/{id}/descarga` con `Content-Disposition: attachment` y el nombre `markana_AAAAMMDD_HHMM_red.ext` (hora de Lima), o `inline` con `?ver=1` para la vista previa; 404 si no es un paquete, ya se publicó o no tiene archivo. `POST /api/{marca}/piezas/{id}/publicada-manual` con `{ "enlace" }` opcional: si viene, tiene que ser `https://` con un dominio (si no, 400 `ENLACE_INVALIDO`). Pasa la pieza de aprobada (o error) a publicada, guarda `publicada_en` y el enlace, y deja `publicada_manual` en el historial.
+- **D84. Formato de cada red:** la descarga entrega el archivo tal como está en el bucket. El Generador y el Montador (bloque E) lo crean ya en el formato de la red de la pieza (TikTok y WhatsApp 1080x1920, Google Business 1200x900), porque cada pieza es de una sola red; no se recorta al descargar. Copiar texto copia texto y hashtags juntos; en Google Business, sin hashtags.
+- **D85. CA5 (celular):** Descargar es un enlace con `download` y el nombre del archivo, así el celular ofrece guardarlo en la galería o en Archivos. Las pruebas comprueban el nombre de la descarga a 390 px; guardarlo en la galería se revisa en un celular de verdad.
 

@@ -14,7 +14,7 @@ export const ESTADOS = ["borrador", "aprobada", "publicada", "descartada", "erro
 export type Estado = (typeof ESTADOS)[number];
 export const REDES = ["instagram", "facebook", "tiktok", "whatsapp", "google_business", "web", "linkedin"] as const;
 
-export type Accion = "aprobar" | "volver_a_borrador" | "descartar" | "recuperar" | "reintentar" | "a_paquete";
+export type Accion = "aprobar" | "volver_a_borrador" | "descartar" | "recuperar" | "reintentar" | "a_paquete" | "publicada_manual";
 
 /** Transiciones que hace el panel en este bloque. Las del worker y el publicador llegan con sus pasos. */
 export const TRANSICIONES: Record<Accion, { desde: Estado[]; hacia: Estado; verbo: string }> = {
@@ -26,6 +26,8 @@ export const TRANSICIONES: Record<Accion, { desde: Estado[]; hacia: Estado; verb
   // sale en la siguiente corrida. Pasar a paquete la deja aprobada pero para publicar a mano (D74).
   reintentar: { desde: ["error"], hacia: "aprobada", verbo: "reintentar" },
   a_paquete: { desde: ["error", "aprobada"], hacia: "aprobada", verbo: "pasar a paquete" },
+  // HU-25: «Ya lo publiqué» desde Publicar. También desde error: pudo publicarse a mano igual.
+  publicada_manual: { desde: ["aprobada", "error"], hacia: "publicada", verbo: "marcar como publicada" },
 };
 const EDITABLES: Estado[] = ["borrador", "aprobada"];
 
@@ -386,6 +388,37 @@ export async function aPaquete(db: pg.Pool, id: string, ahora: Date = new Date()
     await registrar(c, id, "a_paquete");
   });
   return detallePieza(db, id, ahora);
+}
+
+/** HU-25: «Ya lo publiqué», con el enlace de la publicación si se pega (solo https://, si no 400). */
+export async function publicadaManual(db: pg.Pool, id: string, cuerpo: { enlace?: unknown }, ahora: Date = new Date()) {
+  const enlace = enlaceValido(cuerpo?.enlace);
+  await enTransaccion(db, async (c) => {
+    const p = await bloquear(c, id);
+    exigirTransicion(p, "publicada_manual");
+    await c.query(
+      `update piezas set estado = 'publicada', publicada_en = $2, enlace = $3, error = null where id = $1`,
+      [id, ahora, enlace],
+    );
+    await registrar(c, id, "publicada_manual", enlace);
+  });
+  return detallePieza(db, id, ahora);
+}
+
+/** Vacío o ausente = sin enlace. Si viene, una URL https:// válida de hasta 2000 letras. */
+export function enlaceValido(valor: unknown): string | null {
+  if (valor === undefined || valor === null || (typeof valor === "string" && valor.trim() === "")) return null;
+  const texto = typeof valor === "string" ? valor.trim() : "";
+  let ok = texto.startsWith("https://") && texto.length <= 2000;
+  if (ok) {
+    try {
+      ok = new URL(texto).hostname.includes(".");
+    } catch {
+      ok = false;
+    }
+  }
+  if (!ok) throw new ErrorApi(400, "ENLACE_INVALIDO", "El enlace tiene que empezar con https://.");
+  return texto;
 }
 
 /** HU-09: aprueba en una transacción los borradores del rango sin alerta y con hora futura. */
