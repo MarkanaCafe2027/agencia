@@ -160,7 +160,7 @@ describe('Inicio (HU-03)', () => {
     await pieza('error', '2026-12-15T15:00:00Z');
     const d = await datosInicio(db('markana'), 'markana', AHORA);
     expect(d.avisos.map((a) => a.tipo).sort()).toEqual(['ejecucion_error', 'pieza_error']);
-    expect(d.avisos.find((a) => a.tipo === 'ejecucion_error')!.enlace).toBe('/markana/registro');
+    expect(d.avisos.find((a) => a.tipo === 'ejecucion_error')!.enlace).toMatch(/^\/markana\/registro\?ejecucion=[0-9a-f-]{36}$/);
   });
 });
 

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { CSSProperties } from "react";
+import { Campana } from "@/components/campana";
 import { MenuPrincipal } from "@/components/menu-principal";
 import { SelectorMarca } from "@/components/selector-marca";
 import { contraste, textoSobre } from "@/lib/color";
@@ -31,7 +32,11 @@ export default async function LayoutMarca({ children, params }: LayoutProps<"/[m
       <header className="border-b-4 border-acento bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <SelectorMarca actual={actual} marcas={marcas} />
-          <MenuPrincipal marca={marca} />
+          {/* HU-26: campana arriba a la derecha; una marca apagada no genera avisos. */}
+          <div className="ml-auto md:order-last">{actual.activa && <Campana marca={marca} />}</div>
+          <div className="w-full md:w-auto">
+            <MenuPrincipal marca={marca} />
+          </div>
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>

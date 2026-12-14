@@ -204,7 +204,7 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
         deps.db,
         'error',
         `${nombreMarca}: ${descartadas.length} piezas del plan no se guardaron. ${descartadas.join('; ')}`,
-        '/registro',
+        `/registro?ejecucion=${ejecucionId}`,
       );
     }
     deps.log.info(`plan_semanal ${ejecucionId}: ok, ${listas.length} piezas.`);
@@ -213,7 +213,7 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     const motivo = (e as Error).message;
     deps.log.error(`plan_semanal ${ejecucionId}: error: ${motivo}`);
     await deps.db.query(`update ejecuciones set estado = 'error', terminada_en = now() where id = $1`, [ejecucionId]);
-    await avisar(deps.db, 'error', `${nombreMarca}: el plan semanal falló. ${motivo}`, '/registro');
+    await avisar(deps.db, 'error', `${nombreMarca}: el plan semanal falló. ${motivo}`, `/registro?ejecucion=${ejecucionId}`);
     return { estado: 'error', ejecucionId, motivo };
   }
 }

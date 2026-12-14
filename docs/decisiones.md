@@ -16,7 +16,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C1b | Worker de agentes (Paso 4.1, HU-04 y HU-26) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `936c11a` |
 | C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `c2edad7` |
 | C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | `e9e75c9` |
-| C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Siguiente | — |
+| C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 (en la rama; falta subirlo a `main`) | — |
+| C3 | Agencia de Marketing 3D (Paso 6) | Siguiente | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -105,3 +106,15 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D50. Aprobar todo** acepta rangos de hasta 31 días y dice, por ejemplo, «4 aprobadas, 2 con alertas por revisar» (y cuántas tenían la hora vencida).
 - **D51. Pruebas de pantalla:** cada archivo carga sus datos (`e2e/datos.ts`) y `e2e/preparar.ts` levanta un worker de mentira en el puerto 3199 para Generar plan ahora.
 - **D52. `packages/estilo` declara su propio TypeScript** (`devDependencies`, la misma versión que el worker). Sin eso, la imagen del panel no lo compilaba: `npm ci -w @agencia/panel -w @agencia/estilo` no instala el TypeScript del worker. Se vio al construir la imagen en Windows; aquí Docker Hub no deja descargar `node:26-slim`.
+
+### C2c · Ajustes de agentes, Registro y avisos
+
+- **D53. Ajustes › Agentes y modelos se abre aunque la marca esté apagada** (HU-34): la página y `GET/PATCH /api/{marca}/agentes` no exigen la marca activa. `PATCH` hace las mismas validaciones que `asignar_modelo` (modelo activo y que no entrena con datos: 400 `MODELO_NO_DISPONIBLE`; respaldo distinto: 400 `RESPALDO_IGUAL`) y además temperatura de 0 a 2 (se guarda con un decimal), tokens de 256 a 16,000 y versión del skill activa y del mismo agente (400 `SKILL_INVALIDO`). Otros datos: 400 `DATOS_INVALIDOS`. Todo en una transacción, con `actualizado_en = now()`.
+- **D54. Versión del skill:** «La última» (`skill_version_id = null`) usa la versión activa más alta, igual que `v_config_agentes`; elegir una fija la deja aunque llegue otra. «Ver skill» lee `GET /api/{marca}/agentes/{clave}/skill`, solo lectura.
+- **D55. Costo promedio de 30 días** = promedio, entre las ejecuciones de los últimos 30 días donde trabajó el agente, de la suma de sus pasos en cada una. Sin pasos: «—».
+- **D56. Registro:** lista de 50 en 50, de la más nueva a la más vieja; filtros `desde`, `hasta` (días de Lima), `tipo`, `estado` y `agente` (ejecuciones donde trabajó ese agente) en la URL; un filtro inválido responde 400 `FILTRO_INVALIDO` (la pantalla muestra todo y lo avisa). El detalle se abre con `?ejecucion={id}`. El costo de medios de una ejecución suma `medios_generados` de sus piezas cuando esa tabla exista (Paso 8); hasta entonces es 0.
+- **D57. Gasto del mes en un solo lugar:** `lib/gasto.ts` lo calcula para Inicio y para los totales de Registro.
+- **D58. CSV:** `GET /api/{marca}/registro.csv` usa los filtros de la lista; una fila por paso con todas sus columnas (más tipo y estado de la ejecución y el número de paso), hasta 50,000 filas, con BOM y fin de línea `\r\n` para que Excel lea bien las tildes. Una celda que empieza con `=`, `+`, `-` o `@` se guarda con un apóstrofo delante, para que Excel no la ejecute como fórmula.
+- **D59. Enlaces de los avisos:** se guardan sin la marca (`/semana`, `/registro?ejecucion={id}`) y el panel les antepone `/{marca}`; si no empiezan con una sola `/`, el aviso se muestra sin enlace. El worker y el aviso de error de Inicio ahora llevan al detalle de esa ejecución en Registro.
+- **D60. La campana pregunta cada 4 segundos** (`GET /api/{marca}/avisos`, solo con la pestaña visible) hasta que exista el canal en vivo `GET /api/{marca}/eventos` (C3); así cumple «menos de 5 segundos». Muestra los 30 más recientes y el número sin leer; al abrir uno se marca leído y lleva a su pantalla. Con la marca apagada no aparece y la API responde 423.
+- **D61. Costos en pantalla:** bajo un dólar se muestran con 4 decimales (5 en cada paso), para que un paso barato no salga como US$0.00; desde un dólar, con 2.

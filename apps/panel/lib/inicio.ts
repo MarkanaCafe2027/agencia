@@ -4,6 +4,7 @@
 // o "sin límite".
 
 import type pg from "pg";
+import { gastoDelMes, tablaExiste } from "./gasto";
 
 export interface ProximaPieza {
   id: string;
@@ -32,12 +33,6 @@ export interface DatosInicio {
 
 export const MENSAJE_SIN_PLAN = "Todavía no hay plan. Se genera el lunes a las 7 a.m. o con Generar plan ahora";
 
-async function existe(cliente: pg.Pool, tabla: string): Promise<boolean> {
-  const { rows } = await cliente.query("select to_regclass($1) is not null as existe", [`public.${tabla}`]);
-  return rows[0].existe;
-}
-
-const dinero = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
 
 /**
  * Semana = de lunes a domingo en la hora de Lima. "Por revisar" cuenta los borradores
@@ -45,11 +40,7 @@ const dinero = (v: unknown) => Math.round(Number(v ?? 0) * 100) / 100;
  */
 export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = new Date()): Promise<DatosInicio> {
   const t = ahora.toISOString();
-  const [hayMedios, hayConfigMedios, hayFechas] = await Promise.all([
-    existe(pool, "medios_generados"),
-    existe(pool, "medios_config"),
-    existe(pool, "fechas_clave"),
-  ]);
+  const hayFechas = await tablaExiste(pool, "fechas_clave");
 
   const consultas = await Promise.all([
     pool.query(
@@ -65,10 +56,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
          (select count(*) from piezas p join cuentas_sociales c on c.id = p.cuenta_social_id
             where p.estado = 'aprobada' and not c.publica_auto
               and p.programada_para <= $1::timestamptz)::int as paquetes,
-         (select count(*) from piezas where estado = 'rehaciendo')::int as alternativas,
-         (select coalesce(sum(pe.costo_usd), 0) from pasos_ejecucion pe
-            where pe.creado_en >= date_trunc('month', ($1::timestamptz at time zone 'America/Lima')) at time zone 'America/Lima')
-           as gasto_modelos`,
+         (select count(*) from piezas where estado = 'rehaciendo')::int as alternativas`,
       [t],
     ),
     pool.query(
@@ -84,7 +72,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
          select 'ejecucion_error' as tipo,
                 'Falló la ejecución ' || replace(tipo, '_', ' ') as mensaje,
                 coalesce(terminada_en, iniciada_en) as fecha,
-                '/' || $2 || '/registro' as enlace
+                '/' || $2 || '/registro?ejecucion=' || id as enlace
            from ejecuciones
           where estado = 'error' and iniciada_en >= $1::timestamptz - interval '7 days'
          union all
@@ -95,14 +83,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
        ) a order by fecha desc limit 20`,
       [t, marca],
     ),
-    hayMedios
-      ? pool.query(
-          `select coalesce(sum(costo_usd), 0) as total from medios_generados
-            where creado_en >= date_trunc('month', ($1::timestamptz at time zone 'America/Lima')) at time zone 'America/Lima'`,
-          [t],
-        )
-      : null,
-    hayConfigMedios ? pool.query(`select limite_mensual_usd from medios_config limit 1`) : null,
+    gastoDelMes(pool, ahora),
     hayFechas
       ? pool.query(
           `select nombre, fecha::text as fecha from fechas_clave
@@ -114,7 +95,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
       : null,
   ]);
 
-  const [resumen, proximas, avisos, medios, configMedios, fechas] = consultas;
+  const [resumen, proximas, avisos, gasto, fechas] = consultas;
   const r = resumen.rows[0];
 
   const listaAvisos: AvisoInicio[] = avisos.rows.map((a) => ({
@@ -127,7 +108,6 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
     listaAvisos.push({ tipo: "fecha_clave", mensaje: f.nombre, fecha: f.fecha, enlace: null });
   }
 
-  const limite = configMedios?.rows[0]?.limite_mensual_usd;
   return {
     hay_plan: r.hay_plan,
     por_revisar: r.por_revisar,
@@ -139,11 +119,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
       programada_para: new Date(p.programada_para).toISOString(),
     })),
     paquetes_pendientes: r.paquetes,
-    gasto_mes: {
-      modelos_usd: dinero(r.gasto_modelos),
-      medios_usd: dinero(medios?.rows[0]?.total),
-      limite_medios_usd: limite == null ? null : dinero(limite),
-    },
+    gasto_mes: gasto,
     alternativas_en_curso: r.alternativas,
     avisos: listaAvisos,
   };
