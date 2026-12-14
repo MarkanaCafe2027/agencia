@@ -44,6 +44,8 @@ export default defineConfig({
       DB_PASS_PANEL_CONSULTORA: process.env.CLAVE_PANEL_CONSULTORA ?? "",
       LANZADOR: "local",
       WORKER_URL_MARKANA: "http://127.0.0.1:3199", // worker de mentira de e2e/preparar.ts
+      // El canal en vivo se cierra cada 6 s para probar que el navegador reconecta solo (HU-32 CA3).
+      EVENTOS_DURACION_MS: "6000",
     },
   },
 });

@@ -152,3 +152,23 @@ end $$;
 
 create trigger t_avisar_paso after insert or update on pasos_ejecucion
   for each row execute function avisar_paso();
+
+-- Mismo canal en vivo para la campana (HU-26) y la barra de la vista 3D: avisos nuevos y
+-- cambios de estado de una ejecución (C3, D62).
+create or replace function avisar_aviso() returns trigger language plpgsql as $$
+begin
+  perform pg_notify('avisos', json_build_object('id', new.id, 'tipo', new.tipo)::text);
+  return new;
+end $$;
+
+create trigger t_avisar_aviso after insert on avisos
+  for each row execute function avisar_aviso();
+
+create or replace function avisar_ejecucion() returns trigger language plpgsql as $$
+begin
+  perform pg_notify('ejecuciones', json_build_object('id', new.id, 'tipo', new.tipo, 'estado', new.estado)::text);
+  return new;
+end $$;
+
+create trigger t_avisar_ejecucion after insert or update of estado on ejecuciones
+  for each row execute function avisar_ejecucion();

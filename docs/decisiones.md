@@ -16,8 +16,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C1b | Worker de agentes (Paso 4.1, HU-04 y HU-26) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `936c11a` |
 | C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `c2edad7` |
 | C2b | Semana y aprobación (HU-05, HU-06 y HU-08 a HU-11) | Hecho el 2026-12-14 | `e9e75c9` |
-| C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 (en la rama; falta subirlo a `main`) | — |
-| C3 | Agencia de Marketing 3D (Paso 6) | Siguiente | — |
+| C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 | `2b245e5` |
+| C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14 | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -116,5 +116,18 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D57. Gasto del mes en un solo lugar:** `lib/gasto.ts` lo calcula para Inicio y para los totales de Registro.
 - **D58. CSV:** `GET /api/{marca}/registro.csv` usa los filtros de la lista; una fila por paso con todas sus columnas (más tipo y estado de la ejecución y el número de paso), hasta 50,000 filas, con BOM y fin de línea `\r\n` para que Excel lea bien las tildes. Una celda que empieza con `=`, `+`, `-` o `@` se guarda con un apóstrofo delante, para que Excel no la ejecute como fórmula.
 - **D59. Enlaces de los avisos:** se guardan sin la marca (`/semana`, `/registro?ejecucion={id}`) y el panel les antepone `/{marca}`; si no empiezan con una sola `/`, el aviso se muestra sin enlace. El worker y el aviso de error de Inicio ahora llevan al detalle de esa ejecución en Registro.
-- **D60. La campana pregunta cada 4 segundos** (`GET /api/{marca}/avisos`, solo con la pestaña visible) hasta que exista el canal en vivo `GET /api/{marca}/eventos` (C3); así cumple «menos de 5 segundos». Muestra los 30 más recientes y el número sin leer; al abrir uno se marca leído y lleva a su pantalla. Con la marca apagada no aparece y la API responde 423.
+- **D60. La campana pregunta cada 4 segundos** (`GET /api/{marca}/avisos`, solo con la pestaña visible) hasta que exista el canal en vivo `GET /api/{marca}/eventos` (C3); así cumple «menos de 5 segundos». *Desde C3 usa el canal en vivo (D63) y pregunta cada minuto solo por si el canal se cae sin avisar.* Muestra los 30 más recientes y el número sin leer; al abrir uno se marca leído y lleva a su pantalla. Con la marca apagada no aparece y la API responde 423.
 - **D61. Costos en pantalla:** bajo un dólar se muestran con 4 decimales (5 en cada paso), para que un paso barato no salga como US$0.00; desde un dólar, con 2.
+
+### C3 · Agencia de Marketing 3D
+
+- **D62. Dos canales más en Postgres:** además de `pasos` (del plan), `001_esquema.sql` avisa en `avisos` cada aviso nuevo y en `ejecuciones` cada cambio de estado de una ejecución. Así la campana (HU-26) y la barra de la vista 3D usan el mismo canal en vivo, como pide HU-26. Si ya tienes tu base local, vuelve a crearla con `npm run db:reset:local`.
+- **D63. Canal en vivo:** `GET /api/{marca}/eventos` (corrección 5) con Server-Sent Events: `hola` al conectar, `paso { id, agente, estado, ejecucion_id }` (con la clave del agente, como dice HU-32, no su id), `aviso { id, tipo }`, `ejecucion { id, tipo, estado }` y `ping` cada 25 s. Una sola conexión `LISTEN` por marca para todos los navegadores, con el usuario `panel_{marca}` y el nombre `panel-en-vivo`; se abre con el primero, se cierra con el último y, si se cae, se reabre a los 3 s. Con la marca apagada responde 423.
+- **D64. Reconexión (CA3):** cada conexión SSE se cierra sola a los 55 minutos (Cloud Run corta a los 60) y el navegador reconecta a los 2 s (`retry`); si el servidor responde con error, se reintenta a los 5 s. En cada (re)conexión la vista pide la foto completa (`GET /api/{marca}/agencia`) y le aplica los eventos que llegaron mientras tanto. `EVENTOS_DURACION_MS` acorta esa duración en las pruebas.
+- **D65. Un solo `EventSource` por pestaña y marca**, compartido por la campana y la vista 3D (`lib/en-vivo-cliente.ts`).
+- **D66. Escena:** el Director al centro y los 9 especialistas en un círculo de radio 4 (el plan decía 7). Nombre y modelo van en etiquetas HTML de Drei (`<Html>`) y no en `<Text>`: usan las letras del panel (DM Sans) y no descargan una fuente de internet. En el celular la etiqueta muestra solo el nombre y la cámara se aleja para que quepa la sala. Colores: gris `#9A9A9A` en espera, verde Markana con pulso al pensar, verde oscuro al terminar y el rojo de estado `#D64545` (D47) al fallar. Piso menta claro y escritorios blancos.
+- **D67. Estado de un agente** = el de su último paso en la ejecución que se mira. La vista muestra la ejecución en curso o, si no hay, la última; una ejecución nueva la reemplaza sola, sin recargar. Debajo de la sala siempre está la lista del equipo con su estado (sirve en el celular y para lectores de pantalla); sin WebGL, es lo único que se muestra (CA4).
+- **D68. Panel lateral:** `GET /api/{marca}/pasos/{id}` da modelo, respaldo, tokens, costo, duración, error, un resumen de 280 letras de la salida y la entrada y salida completas. La temperatura es la que el agente tiene configurada ahora, porque el paso no la guarda.
+- **D69. Repetición a 10x:** se elige una de las últimas 20 ejecuciones terminadas; cada paso aparece pensando a su hora de inicio y cambia a su estado final a su hora de término, 10 veces más rápido. Durante la repetición se ignoran los eventos en vivo; «Volver a en vivo» pide la foto actual.
+- **D70. Rendimiento:** `dpr={[1, 1.5]}`; `frameloop="demand"` cuando nadie piensa ni hay repetición. Mientras se anima, `PerformanceMonitor` de Drei mide en ventanas de 5 s y, si baja de 20 cuadros por segundo, quita las sombras. La escena se carga con `dynamic(..., { ssr: false })`. Librerías: `three` 0.187, `@react-three/fiber` 9.8 y `@react-three/drei` 10.7.
+- **D71. Menú:** «Agencia» va entre Semana y Publicar.

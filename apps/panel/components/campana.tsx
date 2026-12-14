@@ -1,16 +1,17 @@
 "use client";
 
-// HU-26: campana arriba a la derecha con los avisos sin leer. Mientras no exista el canal en vivo
-// (GET /api/{marca}/eventos, bloque C3) pregunta cada 4 s; así un aviso nuevo aparece en menos de 5 s.
-// Al abrir un aviso queda leído y lleva a su pantalla.
+// HU-26: campana arriba a la derecha con los avisos sin leer. Se actualiza con el canal en vivo
+// (GET /api/{marca}/eventos, el mismo de la vista 3D): un aviso nuevo aparece al instante. Por si el
+// canal se cae sin avisar, también pregunta cada minuto. Al abrir un aviso queda leído y lleva a su pantalla.
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Aviso } from "@/lib/avisos";
 import { llamarApi } from "@/lib/cliente";
+import { suscribirEnVivo } from "@/lib/en-vivo-cliente";
 import { fechaHoraCorta } from "@/lib/formato";
 
-export const CADA_MS = 4000;
+export const CADA_MS = 60_000;
 
 export function Campana({ marca }: { marca: string }) {
   const router = useRouter();
@@ -31,8 +32,14 @@ export function Campana({ marca }: { marca: string }) {
     const id = setInterval(() => {
       if (document.visibilityState === "visible") void leer();
     }, CADA_MS);
-    return () => clearInterval(id);
-  }, [leer]);
+    const quitar = suscribirEnVivo(marca, (e) => {
+      if (e.tipo === "aviso" || e.tipo === "abierto") void leer();
+    });
+    return () => {
+      clearInterval(id);
+      quitar();
+    };
+  }, [leer, marca]);
 
   useEffect(() => {
     if (!abierta) return;

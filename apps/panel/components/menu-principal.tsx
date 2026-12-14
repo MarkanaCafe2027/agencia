@@ -3,6 +3,7 @@ import Link from "next/link";
 const SECCIONES = [
   { ruta: "inicio", nombre: "Inicio" },
   { ruta: "semana", nombre: "Semana" },
+  { ruta: "agencia", nombre: "Agencia" },
   { ruta: "publicar", nombre: "Publicar" },
   { ruta: "registro", nombre: "Registro" },
   { ruta: "ajustes", nombre: "Ajustes" },

@@ -9,18 +9,22 @@ import { esMarca, type Marca } from "./marcas";
 const globales = globalThis as unknown as { poolsPanel?: Map<Marca, pg.Pool> };
 const pools = (globales.poolsPanel ??= new Map<Marca, pg.Pool>());
 
-function crearPool(marca: Marca): pg.Pool {
+/** Datos de conexión de panel_{marca}. También los usa el canal en vivo (lib/en-vivo.ts). */
+export function configuracionDb(marca: Marca): pg.ClientConfig {
   const clave = process.env[`DB_PASS_PANEL_${marca.toUpperCase()}`];
   if (!process.env.DB_HOST) throw new Error("Falta DB_HOST.");
   if (!clave) throw new Error(`Falta DB_PASS_PANEL_${marca.toUpperCase()}.`);
-  return new pg.Pool({
+  return {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT ?? 5432),
     database: marca,
     user: `panel_${marca}`,
     password: clave,
-    max: 5,
-  });
+  };
+}
+
+function crearPool(marca: Marca): pg.Pool {
+  return new pg.Pool({ ...configuracionDb(marca), max: 5 });
 }
 
 /** Conexión de la marca. Lanza 404 MARCA_DESCONOCIDA si la marca no existe. */

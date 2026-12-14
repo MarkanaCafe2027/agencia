@@ -244,14 +244,4 @@ export async function agentesParaFiltro(db: pg.Pool): Promise<{ clave: string; n
   return (await db.query(`select clave, nombre from agentes order by rol desc, nombre`)).rows;
 }
 
-export const NOMBRE_TIPO: Record<string, string> = {
-  plan_semanal: "Plan semanal",
-  metricas: "Métricas",
-  respuestas: "Respuestas",
-};
-
-export const NOMBRE_ESTADO_EJECUCION: Record<string, string> = {
-  en_curso: "En curso",
-  ok: "Terminada",
-  error: "Con error",
-};
+export { NOMBRE_ESTADO_EJECUCION, NOMBRE_TIPO } from "./nombres";
