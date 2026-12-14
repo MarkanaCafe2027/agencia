@@ -19,7 +19,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | C2c | Ajustes de agentes, Registro y avisos (HU-28, HU-33 y HU-26) | Hecho el 2026-12-14 | `2b245e5` |
 | C3 | Agencia de Marketing 3D (Paso 6, HU-32) | Hecho el 2026-12-14. Si ya tenías la base local, `npm run db:reset:local` | `e93d1c6` |
 | D2a | Publicador de Instagram y Facebook, Reintentar y Pasar a paquete (Paso 7, HU-24) | Hecho el 2026-12-14. `npm run db:reset:local` y llenar `cuentas_sociales.id_cuenta` | `55919ff` |
-| D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | `0b160a0` (en la rama) |
+| D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | `0b160a0` |
 | D2c | Métricas, Resultados e informe del Analista (HU-27) | Siguiente | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
