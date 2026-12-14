@@ -1,0 +1,20 @@
+# Lo que nunca entra al contexto de Docker (se construye desde la raíz).
+**/node_modules
+**/.next
+**/dist
+**/.env*
+!.env.example
+**/*.pem
+**/*-key.json
+.git
+.local
+markana_marca/logos
+markana_marca/referencias
+markana_marca/patrones
+docs/*.pdf
+**/test-results
+**/playwright-report
+apps/panel/test
+apps/panel/e2e
+apps/panel/playwright.config.ts
+apps/*/test

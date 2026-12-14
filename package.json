@@ -2,7 +2,7 @@
   "name": "agencia",
   "private": true,
   "type": "module",
-  "description": "Agencia de agentes de marketing para Markana Café",
+  "description": "Agencia de agentes de marketing para Markana Caf\u00e9",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -17,7 +17,8 @@
     "test:db": "vitest run --project db",
     "skills:cargar": "node scripts/cargar-skills.mjs",
     "test": "vitest run --project unidad",
-    "build": "npm run build -w @agencia/estilo && npm run build -w @agencia/worker"
+    "build": "npm run build -w @agencia/estilo && npm run build -w @agencia/worker && npm run build -w @agencia/panel",
+    "e2e": "npm run e2e -w @agencia/panel"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

@@ -2,7 +2,10 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Las pruebas usan el código fuente del paquete compartido, sin compilarlo antes.
-const alias = { '@agencia/estilo': fileURLToPath(new URL('./packages/estilo/src/index.ts', import.meta.url)) };
+const alias = {
+  '@agencia/estilo': fileURLToPath(new URL('./packages/estilo/src/index.ts', import.meta.url)),
+  '@/': fileURLToPath(new URL('./apps/panel/', import.meta.url)),
+};
 
 // Dos grupos de pruebas:
 //   unidad: no necesitan nada corriendo (npm test).
@@ -15,14 +18,18 @@ export default defineConfig({
         resolve: { alias },
         test: {
           name: 'unidad',
-          include: ['test/**/*.test.ts', 'packages/*/test/**/*.test.ts', 'apps/worker/test/unidad/**/*.test.ts'],
+          include: [
+            'test/**/*.test.ts',
+            'packages/*/test/**/*.test.ts', 'apps/worker/test/unidad/**/*.test.ts',
+            'apps/panel/test/unidad/**/*.test.ts',
+          ],
         },
       },
       {
         resolve: { alias },
         test: {
           name: 'db',
-          include: ['db/test/**/*.test.ts', 'apps/worker/test/db/**/*.test.ts'],
+          include: ['db/test/**/*.test.ts', 'apps/worker/test/db/**/*.test.ts', 'apps/panel/test/db/**/*.test.ts'],
           // Comparten la misma base local: un archivo a la vez.
           fileParallelism: false,
           hookTimeout: 120_000,

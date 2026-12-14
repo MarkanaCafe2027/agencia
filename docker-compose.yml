@@ -38,7 +38,8 @@ services:
       gcs: { condition: service_started }
 
   panel:
-    build: ./apps/panel
+    # Se construye desde la raíz: es un workspace y usará packages/estilo.
+    build: { context: ., dockerfile: apps/panel/Dockerfile }
     env_file: .env.panel
     environment:
       AUTH_MODO: local

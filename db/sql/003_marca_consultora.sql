@@ -1,7 +1,10 @@
 -- 003_marca_consultora.sql · solo en la base consultora. Paso 3 del plan.
 -- La consultora queda preparada pero apagada (Paso 14).
 
-insert into marca (slug, nombre, color_hex) values ('consultora', 'Consultora de TI', '#1F4E79');
+-- reglas.activa = false: el panel la muestra como "Apagada" y solo deja abrir Ajustes
+-- (docs/decisiones.md, D31). Se enciende en el Paso 14.
+insert into marca (slug, nombre, color_hex, reglas)
+values ('consultora', 'Consultora de TI', '#1F4E79', '{"activa": false}');
 
 select asignar_modelo('director',        'kimi-k3.1-pro',    'glm-5.3',             0.2);
 select asignar_modelo('investigador',    'deepseek-v4-pro',  'deepseek-v4.1-flash', 0.3);

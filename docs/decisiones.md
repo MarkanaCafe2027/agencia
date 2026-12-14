@@ -14,7 +14,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | B3 | Esquema, catálogo y permisos (3.1 y 3.2) | Hecho el 2026-12-14 con IDs de modelos provisionales | `3721c66` |
 | C1a | Cargar los 10 skills | Hecho el 2026-12-14 | `362fb14` |
 | C1b | Worker de agentes (Paso 4.1, HU-04 y HU-26) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | `936c11a` |
-| C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | En curso | — |
+| C2a | Base del panel (Paso 5.1, HU-01 a HU-03) | Hecho el 2026-12-14. Falta construir la imagen Docker en tu computadora | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -24,6 +24,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Crear `.env`, `.env.markana` y `.env.panel` desde `.env.example` | B2 | Tú |
 | Tabla de IDs, rutas y tipo de API de los 10 modelos de OpenCode Go | B3 (prompt de Chrome) | Tú + Chrome; luego Code actualiza `002_catalogo.sql` |
 | `docker compose build worker-markana` (aquí Docker Hub limitó las descargas) | C1b | Tú |
+| `docker compose build panel` y abrir http://localhost:3000 | C2a | Tú |
 
 ## Decisiones
 
@@ -71,3 +72,19 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D25. Un solo `plan_semanal` a la vez** con un bloqueo de Postgres (`pg_advisory_xact_lock`). Una ejecución «en curso» de más de 45 minutos se da por caída (el trabajo dura 30 como máximo).
 - **D26. El plan válido tiene de 5 a 10 piezas con fechas entre hoy y 7 días después**, en hora de Lima. Si no hay cuentas sociales activas, la ejecución falla antes de llamar a ningún modelo.
 - **D27. Quedan para después:** el conector de Cloud SQL (Paso 13) y `publicador.ts` con las tareas `metricas` y `publicar` (Paso 7).
+
+### C2a · Base del panel
+
+- **D28. Next.js 16 usa `proxy.ts` en lugar de `middleware.ts`** (HU-01 dice `middleware.ts`). Corre en Node, valida el acceso en todas las rutas menos `/api/salud`, lleva `/` a la última marca usada y guarda la cookie `marca`. Cada ruta de API vuelve a validar el acceso (defensa en profundidad).
+- **D29. El panel es dinámico de punta a punta:** sin `cacheComponents` ni `partialPrefetching` (venían activados por `create-next-app`). Cada pantalla lee datos privados en cada petición.
+- **D30. El panel se construye desde la raíz del repositorio** (`docker-compose.yml`: `context: .` y `dockerfile: apps/panel/Dockerfile`), como el worker (D20). La salida standalone deja el servidor en `apps/panel/server.js`. Un `.dockerignore` en la raíz deja fuera `node_modules`, `.next`, `.env*`, las pruebas y las imágenes de marca.
+- **D31. La consultora empieza apagada con `marca.reglas = {"activa": false}`** en `003_marca_consultora.sql`, como pide HU-02. El selector la muestra con la etiqueta «Apagada»; sus pantallas muestran «Esta marca está apagada» con enlace a Ajustes; Ajustes siempre abre; su API responde 423 `MARCA_APAGADA`. Cualquier `/api/{marca}/...` que todavía no existe responde 404 con el formato común (`MARCA_DESCONOCIDA` o `NO_EXISTE`).
+- **D32. Acceso:** con `AUTH_MODO=local` entras como `CORREO_DUENO`; si además existe `K_SERVICE`, el panel no arranca (`instrumentation.ts`) y, por si acaso, cada petición responde 403. Con `AUTH_MODO=iap` se valida el JWT de IAP (ES256, claves públicas con caché de 1 hora, emisor, vencimiento y audiencia `IAP_AUDIENCE`), y el correo se compara con `CORREO_DUENO` sin importar mayúsculas. `IAP_AUDIENCE` se agrega en el Paso 13.
+- **D33. Conexiones por marca:** en local, `DB_HOST` y `DB_PASS_PANEL_{MARCA}`; el conector de Cloud SQL y Secret Manager llegan en el Paso 13. La marca solo elige el pool; nunca va como parámetro SQL.
+- **D34. Selector de marca:** un menú con enlaces (sirve con teclado y sin esperar a JavaScript). Al cambiar, quedas en la misma pantalla de la otra marca; desde una pieza vuelves a Semana, porque una pieza es de una sola marca. La cookie `marca` dura 365 días y es `httpOnly`.
+- **D35. Colores del panel:** los títulos de Markana van en verde oscuro `#12916B`, porque el verde Markana sobre blanco no tiene contraste suficiente para texto. El verde de la marca va en la línea bajo la cabecera y en el punto del selector; el texto sobre ese color se calcula (negro sobre verde Markana). Para otra marca, el título toma su color si se lee bien sobre blanco. Sin modo oscuro: fondos blanco y menta claro.
+- **D36. Datos de Inicio:** la semana va de lunes a domingo en hora de Lima. «Por revisar» cuenta borradores por `programada_para` (o `creada_en` si no tiene fecha) de esta semana y la siguiente. «Paquetes pendientes» son piezas aprobadas de una cuenta con `publica_auto = false` cuya hora ya llegó. «Alternativas en curso» cuenta el estado `rehaciendo`, que llega en el Paso 9 (por ahora 0). El gasto y el límite de medios y las fechas clave se leen solo si sus tablas ya existen (Pasos 8 y 9). Los avisos muestran como máximo 20.
+- **D37. Semana, Pieza, Publicar, Registro y Ajustes quedan como pantallas «en construcción»** que dicen en qué bloque llegan (C2b, C2c y D2). Así el menú y el selector ya funcionan.
+- **D38. Sin ESLint en el panel por ahora.** `typescript-eslint` no funciona con TypeScript 7 (el del worker, que npm deja en la raíz). El panel usa TypeScript 5, que es el que pide Next. Los tipos se revisan con `npm run typecheck -w @agencia/panel`, que incluye las pruebas; el build de la imagen no las revisa.
+- **D39. Pruebas de pantalla:** Playwright contra `next start` en el puerto 3100, con la base local reiniciada y 5 piezas de ejemplo; dos proyectos, a 1440 y 390 px. Si tu Chromium no es el que instala Playwright, se indica con `PW_CHROMIUM`. Se ejecutan con `npm run e2e` después de `npm run build`.
+- **D40. El panel no se indexa** (`robots.txt` con `Disallow: /` y `noindex`) y no envía el encabezado `X-Powered-By`.
