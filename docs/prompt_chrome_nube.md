@@ -143,3 +143,38 @@ Pasos:
 
 Al final dame un resumen: qué pasos salieron bien y qué viste en Medios y Voces.
 ```
+
+## Probar las voces y un video (D155)
+
+```text
+PROMPT · Claude for Chrome · probar las voces y un video de Markana en la nube
+
+Contexto: panel de Markana en https://panel-qiqw64hrrq-tl.a.run.app (proyecto bold-tooling-517813-k9). Los medios usan Google: Chirp 3 HD para la voz, Lyria para la música y Veo 3.1 para el video. Todo está apagado. Quiero escuchar las 3 voces y generar UN solo video de prueba, gastando lo mínimo.
+
+Reglas:
+- Nunca escribas ni veas claves. No borres nada, no hagas nada público, no cambies permisos ni presupuestos de Google Cloud.
+- No apruebes ni publiques ninguna pieza. No lances el plan semanal.
+- Genera como mucho UN video. Si algo falla, no lo reintentes: cópiame el mensaje completo y sigue con lo siguiente.
+
+Parte A · Voces
+1. Abre /markana/ajustes#medios. En la tarjeta Voz, enciende el interruptor «Generar voz». Deja el límite en US$5.
+2. Abre /markana/ajustes#voces. En Narradora, Barista y Cliente, pulsa «Escuchar muestra». Espera hasta 2 minutos por cada una («Generando muestra…»). No cambies ninguna voz.
+3. Dime, por cada voz, si la muestra llegó o qué error mostró. Si puedes oírla, dime si suena en español latino, si es voz de mujer o de hombre y si suena natural o robótica.
+
+Parte B · Un video
+4. En /markana/ajustes#medios:
+   - Video: pon el límite mensual en 4 y pulsa «Guardar límite». Después enciende «Generar video».
+   - Música: enciéndela. Deja el límite en US$5.
+   - Imagen: déjala apagada.
+5. Abre la Semana y busca UNA pieza en borrador con video (reel o «texto y video»).
+   - Si no hay ninguna, detente aquí y dímelo. No crees piezas ni lances el plan.
+6. En esa pieza pulsa «Pedir alternativas». Marca solo «Video», elige 1 alternativa y escribe: «Prueba del video con Veo: misma idea, luz natural de día, la bebida como protagonista». Envíalo.
+7. Sigue el avance en Agencia o en la campana de avisos, hasta 15 minutos. Cuando llegue la alternativa, ábrela y reproduce el video.
+8. Vuelve a /markana/ajustes#medios y apaga «Generar video». Deja Voz y Música encendidas.
+
+Al final dame un resumen:
+- las 3 voces: si llegaron y cómo suenan;
+- el video: si llegó, cuántos segundos dura, si tiene voz y música, y cómo se ve (luz, colores, si aparece texto o algún logo inventado);
+- el gasto del mes que muestra cada tarjeta de Medios;
+- cualquier error o aviso, copiado completo. Si el error habla de cuota, «pay-as-you-go», facturación o acceso al modelo, cópialo exacto.
+```
