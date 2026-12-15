@@ -3,7 +3,8 @@
 // HU-32 · Paso 6.2 a 6.5: la sala de la Agencia de Marketing. El Director al centro y los 9
 // especialistas en un círculo de radio 4. Cada agente es una cápsula y una esfera en su escritorio,
 // con su nombre y su modelo encima (etiqueta HTML con las letras del panel, D64).
-// Pensando: verde Markana con pulso y línea animada desde el Director. Sin nadie pensando, la escena
+// Pensando: verde Markana con pulso y línea animada desde el Director. Generando un medio (J2):
+// el mismo pulso y, en su etiqueta, «Generando imagen», «Generando video», etc. Sin nadie pensando, la escena
 // solo dibuja cuando algo cambia (frameloop "demand"). Si baja de 20 cuadros por segundo, quita sombras.
 
 import { COLOR } from "@agencia/estilo";
@@ -42,7 +43,7 @@ function Agente({
 }) {
   const cuerpo = useRef<THREE.Group>(null);
   const material = useRef<THREE.MeshStandardMaterial>(null);
-  const pensando = estado.estado === "pensando";
+  const pensando = estado.estado === "pensando" || estado.estado === "generando";
   const color = COLOR_ESTADO[estado.estado];
   // El agente mira al centro de la sala.
   const giro = Math.atan2(-posicion[0], -posicion[2]);
@@ -109,7 +110,13 @@ function Agente({
           <span className="block text-[11px] font-semibold md:text-xs">{agente.nombre}</span>
           {/* En el celular, solo el nombre: el modelo está en el panel de detalle. */}
           <span className="hidden text-[10px] text-gris md:block">{agente.modelo}</span>
-          <span className="sr-only">{NOMBRE_ESTADO[estado.estado]}</span>
+          {estado.etiqueta ? (
+            <span className="block text-[10px] font-semibold md:text-[11px]" data-testid={`generando-${agente.clave}`}>
+              {estado.etiqueta}
+            </span>
+          ) : (
+            <span className="sr-only">{NOMBRE_ESTADO[estado.estado]}</span>
+          )}
         </button>
       </Html>
     </group>

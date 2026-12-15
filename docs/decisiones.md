@@ -41,6 +41,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | dacf286 |
 | I1 | Consultora preparada pero apagada (Paso 14, HU-34, D150): `infra/20_consultora.sh`, `infra/21_aislamiento.sh`, `MARCAS_ACTIVAS`, Ajustes › Marca y Redes | Hecho el 2026-12-15. `docker compose build panel worker-markana`; en la nube, `20_consultora.sh`, `11_panel.sh` (para `MARCAS_ACTIVAS`) y `21_aislamiento.sh` | debabbd |
 | J1 | Plan por piezas (D161): el Director entrega el esqueleto, el worker pide a cada especialista su parte pieza por pieza, el Director revisa cada pieza y el plan reanuda si Cloud Run lo reintenta | Hecho el 2026-12-15. Local: `npm run db:reset:local` (nuevo `018_plan_por_piezas.sql`) y `npm run skills:cargar`. Nube: `bash infra/08_db_scripts.sh` (aplica 018 y carga los skills) apenas termine el despliegue | 7f781e7 |
+| J2 | Medios en vivo en la Agencia de Marketing (D162): el agente que genera se ve «Generando imagen», «Generando video», etc., y el panel «Medios en curso» muestra cada medio con su estado, costo y error, también en la repetición | Hecho el 2026-12-15. Local: `npm run db:reset:local` (nuevo `019_medios_en_vivo.sql`) y `docker compose build panel`. Nube: `bash infra/08_db_scripts.sh` (aplica 019) | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -894,3 +895,31 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - En `test/ayuda.ts`, `equipoPlan(plan)` graba al equipo: el Director entrega el esqueleto y aprueba, y cada especialista devuelve la parte de la pieza que le piden («Pieza N de M»).
     - Las pruebas que contaban llamadas o correcciones se ajustaron al nuevo flujo; ninguna se borró. Sigue pendiente J1b (`rehacer` y comentar el plan con el mismo esquema).
   - **En la nube:** el despliegue automático cambia la imagen del worker. Hay que correr `bash infra/08_db_scripts.sh` apenas termine, para aplicar `018` y cargar los skills nuevos del Director y el Copywriter. Sin `018`, el plan falla al guardar el esqueleto.
+- **D162. Medios en vivo en la Agencia de Marketing (J2).** Mientras se genera una imagen, un video, una voz o una música, la sala ya no se ve quieta. Plan en `docs/plan_j1_j2.md`.
+  - **Base (`019_medios_en_vivo.sql`, corre en las dos bases):**
+    - **Columna nueva:** `medios_generados.terminado_en`.
+    - **Se aparta del plan:** la pone un trigger `before` de la base cuando el estado pasa a `ok` o `error`, no el worker. Así ningún generador (imagen, clip, voz, música, simulado o real) tiene que acordarse, y el worker no cambia. Los medios que ya habían terminado quedan con su hora de creación.
+    - **Aviso:** un trigger `after insert or update of estado` llama a `pg_notify('medios', …)` con `id`, `pieza_id`, `ejecucion_id` (de la pieza), la idea (120 letras), `tipo`, `rol`, el nombre del proveedor, `estado`, `costo_usd`, `error` (200 letras), `creado_en` y `terminado_en`. Así el panel pinta el cambio sin otra consulta.
+    - **Permisos:** no hacen falta nuevos, porque los de lectura de `panel_*` ya estaban en 004 y 005.
+  - **Canal en vivo:** `lib/en-vivo.ts` escucha también `medios` y reparte el evento `medio`; `lib/en-vivo-cliente.ts` lo recibe. Cada marca sigue con su propia conexión y su propio usuario.
+  - **Foto inicial:** `fotoAgencia` (`lib/agencia.ts`) trae los medios de las piezas de la ejecución que se mira (`mediosDeEjecucion`).
+  - **Lógica (`lib/vista-agencia.ts`):**
+    - estado nuevo `generando`, con el mismo verde y pulso que «Pensando», y la etiqueta en palabras;
+    - quién genera cada medio (`AGENTE_DE_MEDIO`): la imagen, el Director de arte; el video, el Productor de video; la voz y la música, el Productor de audio;
+    - funciones `aplicarMedio`, `resumenMedios`, `textoEstadoMedio`, `anuncioMedios` y `programaMedios`, esta última para la repetición.
+  - **Pantalla:**
+    - el agente dice «Generando imagen» (o video, voz, música) en la lista del equipo, en su etiqueta de la sala 3D y en el detalle;
+    - **se aparta del plan:** en lugar de un ícono sobre el escritorio, va el texto en la etiqueta, que se lee igual con y sin 3D.
+  - **Panel «Medios en curso»** (`components/agencia/medios-en-curso.tsx`), bajo el detalle del agente, solo cuando la ejecución tiene medios:
+    - arriba, el total: listos, en curso, con error y gasto;
+    - por cada medio, una fila con el tipo, el proveedor, la pieza (enlace) y el estado: «Generando… 12 s», «Lista en 12 s · US$0.0390» o «Error: motivo»;
+    - el resumen se anuncia con `aria-live="polite"`.
+  - **Repetición:** también reproduce los medios a 10x, con sus horas de inicio y de fin.
+  - **Alcance:** se siguen los medios de las piezas de la ejecución que se mira:
+    - en el plan semanal;
+    - en «Pedir alternativas» (`rehacer`), porque sus piezas nuevas son de esa ejecución.
+    - **No se ven:** los de `montaje` (rehace el video de una pieza de otra ejecución) ni los de `muestra_voz` (sin pieza).
+  - **Pruebas:**
+    - Unidad (`agencia.test.ts`): el agente de cada medio, los estados con medios, `aplicarMedio`, el resumen, los textos, el anuncio y la repetición.
+    - Con base (`c3.test.ts`): el aviso al crear y al cambiar de estado, en menos de 2 s; `terminado_en`, que no se mueve si el cambio no toca el estado; el error con su motivo; la foto con los medios de la ejecución, y que los de la consultora no llegan a Markana.
+    - Playwright (`c3.spec.ts`, a 1440 y 390 px): «Generando imagen» con su fila que pasa a «Lista» con su costo, el error de un video, la foto inicial, la vista sin WebGL y la repetición.

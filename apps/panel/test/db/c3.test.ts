@@ -307,3 +307,96 @@ describe('foto de la Agencia y detalle de un paso', () => {
     expect(r.status).toBe(404);
   });
 });
+
+// ---------- J2 (D162): medios en vivo ----------
+
+/** Una pieza de la ejecución con un medio en `estado` (Gemini para imagen, Veo para video). */
+async function piezaConMedio(ejecucionId: string, tipo: 'imagen' | 'video' | 'voz' | 'musica', estado = 'generando', pool = adminM) {
+  await pool.query(
+    `insert into cuentas_sociales (red, handle, publica_auto)
+     select 'instagram', '@prueba', false where not exists (select 1 from cuentas_sociales)`,
+  );
+  const { rows: p } = await pool.query(
+    `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, estado)
+     select $1, id, 'imagen', 'Café para tu reunión de fin de año', 'Reserva tu fecha.', 'borrador' from cuentas_sociales limit 1
+     returning id`,
+    [ejecucionId],
+  );
+  const { rows: m } = await pool.query(
+    `insert into medios_generados (pieza_id, proveedor_id, tipo, rol, prompt, estado, costo_usd)
+     select $1, id, $2, case $2 when 'video' then 'clip' else $2 end, 'Cup in a garden', $3, case when $3 = 'ok' then 0.039 end
+       from proveedores_medios where tipo = $2 order by activo desc, clave limit 1
+     returning id`,
+    [p[0].id, tipo, estado],
+  );
+  return { piezaId: p[0].id as string, medioId: m[0].id as string };
+}
+
+describe('J2 · medios en vivo (019)', () => {
+  it('avisa al crear un medio y al cambiar su estado, con la ejecución, la idea y el proveedor', async () => {
+    const { lector } = await conectar();
+    await lector!.esperar((e) => e.evento === 'hola');
+    const e = await ejecucion();
+    const inicio = Date.now();
+    const { piezaId, medioId } = await piezaConMedio(e, 'imagen');
+    const creado = await lector!.esperar((x) => x.evento === 'medio' && x.datos.id === medioId);
+    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(creado.datos).toMatchObject({
+      id: medioId, pieza_id: piezaId, ejecucion_id: e, idea: 'Café para tu reunión de fin de año',
+      tipo: 'imagen', rol: 'imagen', estado: 'generando', costo_usd: null, terminado_en: null,
+    });
+    expect(creado.datos.proveedor).toBeTruthy();
+
+    await adminM.query(`update medios_generados set estado = 'ok', costo_usd = 0.039, archivo = 'medios/x.png' where id = $1`, [medioId]);
+    const listo = await lector!.esperar((x) => x.evento === 'medio' && x.datos.id === medioId && x.datos.estado === 'ok');
+    expect(listo.datos).toMatchObject({ costo_usd: 0.039 });
+    expect(listo.datos.terminado_en).toBeTruthy();
+
+    // Un cambio que no toca el estado no avisa ni mueve terminado_en.
+    const { rows: antes } = await adminM.query(`select terminado_en from medios_generados where id = $1`, [medioId]);
+    await adminM.query(`update medios_generados set archivo = 'medios/y.png' where id = $1`, [medioId]);
+    const { rows: despues } = await adminM.query(`select terminado_en from medios_generados where id = $1`, [medioId]);
+    expect(despues[0].terminado_en).toEqual(antes[0].terminado_en);
+  });
+
+  it('un error llega con su motivo y queda con la hora en que terminó', async () => {
+    const { lector } = await conectar();
+    await lector!.esperar((e) => e.evento === 'hola');
+    const e = await ejecucion();
+    const { medioId } = await piezaConMedio(e, 'video');
+    await adminM.query(`update medios_generados set estado = 'error', error = 'Límite de gasto alcanzado' where id = $1`, [medioId]);
+    const r = await lector!.esperar((x) => x.evento === 'medio' && x.datos.id === medioId && x.datos.estado === 'error');
+    expect(r.datos).toMatchObject({ tipo: 'video', rol: 'clip', error: 'Límite de gasto alcanzado' });
+    const { rows } = await adminM.query(`select terminado_en >= creado_en as bien from medios_generados where id = $1`, [medioId]);
+    expect(rows[0].bien).toBe(true);
+  });
+
+  it('la foto de la Agencia trae los medios de la ejecución, con idea, proveedor, costo y horas', async () => {
+    const e = await ejecucion();
+    const otra = await ejecucion('ok', "now() - interval '1 day'");
+    const a = await piezaConMedio(e, 'imagen', 'ok');
+    const b = await piezaConMedio(e, 'musica', 'generando');
+    await piezaConMedio(otra, 'voz', 'ok');
+    const r = await rutaAgencia.GET(new Request('http://localhost/api/markana/agencia'), params({ marca: 'markana' }));
+    const f = await r.json();
+    expect(f.ejecucion.id).toBe(e);
+    expect(f.medios.map((m: { id: string; tipo: string; estado: string }) => [m.id, m.tipo, m.estado])).toEqual([
+      [a.medioId, 'imagen', 'ok'],
+      [b.medioId, 'musica', 'generando'],
+    ]);
+    expect(f.medios[0]).toMatchObject({ pieza_id: a.piezaId, idea: 'Café para tu reunión de fin de año', costo_usd: 0.039 });
+    expect(f.medios[0].terminado_en).toBeTruthy();
+    expect(f.medios[1].terminado_en).toBeNull();
+    expect((await fotoAgencia(db('markana'), otra)).medios).toHaveLength(1);
+  });
+
+  it('los medios de la consultora nunca llegan a Markana', async () => {
+    const m = await conectar('markana');
+    await m.lector!.esperar((e) => e.evento === 'hola');
+    const c = await ejecucion('en_curso', 'now()', adminC);
+    await piezaConMedio(c, 'imagen', 'generando', adminC);
+    const propia = await piezaConMedio(await ejecucion(), 'imagen');
+    await m.lector!.esperar((x) => x.evento === 'medio' && x.datos.id === propia.medioId);
+    expect(m.lector!.eventos.filter((x) => x.evento === 'medio').map((x) => x.datos.id)).toEqual([propia.medioId]);
+  });
+});

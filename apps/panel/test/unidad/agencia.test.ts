@@ -40,6 +40,7 @@ describe('aplicarPaso', () => {
     agentes: AGENTES,
     ejecucion: { id: 'e1', tipo: 'plan_semanal', estado: 'en_curso', iniciada_en: '2026-12-14T12:00:00Z', terminada_en: null },
     pasos: [paso('1', 'director', 'pensando', '00:00')],
+    medios: [],
     recientes: [],
     ahora: '2026-12-14T12:00:00Z',
   };
@@ -99,5 +100,71 @@ describe('escena y textos', () => {
     const r = resumir(largo)!;
     expect(r.length).toBeLessThanOrEqual(281);
     expect(r.endsWith('palabra…')).toBe(true);
+  });
+});
+
+// ---------- J2 (D162): medios en vivo ----------
+
+import { type MedioVista } from '../../lib/agencia';
+import {
+  AGENTE_DE_MEDIO, aplicarMedio, anuncioMedios, programaMedios, resumenMedios, textoEstadoMedio,
+} from '../../lib/vista-agencia';
+
+const medio = (id: string, tipo: MedioVista['tipo'], estado: MedioVista['estado'], extra: Partial<MedioVista> = {}): MedioVista => ({
+  id, pieza_id: 'p1', idea: 'Café para tu reunión', tipo, rol: null, proveedor: 'Gemini 2.5 Flash Image (Vertex AI)', estado,
+  costo_usd: estado === 'ok' ? 0.039 : null, error: null, creado_en: '2026-12-14T12:01:00Z', terminado_en: estado === 'generando' ? null : '2026-12-14T12:01:12Z',
+  ...extra,
+});
+
+describe('J2 · medios en vivo', () => {
+  const foto: FotoAgencia = {
+    agentes: AGENTES,
+    ejecucion: { id: 'e1', tipo: 'plan_semanal', estado: 'en_curso', iniciada_en: '2026-12-14T12:00:00Z', terminada_en: null },
+    pasos: [paso('1', 'director_arte', 'ok', '00:00', '00:30')],
+    medios: [],
+    recientes: [],
+    ahora: '2026-12-14T12:00:00Z',
+  };
+
+  it('cada medio lo genera su agente', () => {
+    expect(AGENTE_DE_MEDIO).toEqual({ imagen: 'director_arte', video: 'productor_video', voz: 'productor_audio', musica: 'productor_audio' });
+  });
+
+  it('mientras genera, el agente se ve «Generando …»; al terminar vuelve a su paso', () => {
+    const e = estadosDeAgentes(AGENTES, foto.pasos, [medio('m1', 'imagen', 'generando'), medio('m2', 'musica', 'generando'), medio('m3', 'video', 'ok')]);
+    expect(e.get('director_arte')).toEqual({ estado: 'generando', pasoId: '1', etiqueta: 'Generando imagen', medio: 'imagen' });
+    expect(e.get('productor_audio')).toMatchObject({ estado: 'generando', etiqueta: 'Generando música' });
+    expect(e.get('productor_video')).toEqual({ estado: 'espera', pasoId: null });
+    expect(estadosDeAgentes(AGENTES, foto.pasos, [medio('m1', 'imagen', 'ok')]).get('director_arte')).toEqual({ estado: 'terminado', pasoId: '1' });
+  });
+
+  it('aplicarMedio agrega y actualiza los de la ejecución; los de otra no cambian nada', () => {
+    const a = aplicarMedio(foto, { ...medio('m1', 'imagen', 'generando'), ejecucion_id: 'e1' });
+    expect(a.medios).toHaveLength(1);
+    const b = aplicarMedio(a, { ...medio('m1', 'imagen', 'ok'), ejecucion_id: 'e1' });
+    expect(b.medios).toEqual([medio('m1', 'imagen', 'ok')]);
+    expect(aplicarMedio(b, { ...medio('m9', 'video', 'generando'), ejecucion_id: 'otra' })).toBe(b);
+    expect(aplicarMedio({ ...b, ejecucion: null }, { ...medio('m9', 'video', 'generando'), ejecucion_id: null }).medios).toHaveLength(1);
+  });
+
+  it('resumen, texto de cada estado y anuncio', () => {
+    const lista = [medio('a', 'imagen', 'ok'), medio('b', 'video', 'ok', { costo_usd: 2.4 }), medio('c', 'voz', 'generando'), medio('d', 'video', 'error', { error: 'Límite de gasto' })];
+    const r = resumenMedios(lista);
+    expect(r).toEqual({ listos: 2, enCurso: 1, conError: 1, gastoUsd: 2.439 });
+    expect(anuncioMedios(r)).toBe('Medios: 2 listos, 1 en curso, 1 con error.');
+    expect(anuncioMedios(resumenMedios([]))).toBe('');
+    expect(textoEstadoMedio(lista[2], '2026-12-14T12:01:07Z')).toBe('Generando… 7 s');
+    expect(textoEstadoMedio(lista[0], '')).toBe('Lista en 12 s · US$0.0390');
+    expect(textoEstadoMedio(lista[1], '')).toBe('Listo en 12 s · US$2.40');
+    expect(textoEstadoMedio(lista[3], '')).toBe('Error: Límite de gasto');
+  });
+
+  it('la repetición muestra cada medio generando al empezar y su estado al terminar, 10 veces más rápido', () => {
+    const p = programaMedios(foto.ejecucion!, [medio('m1', 'imagen', 'ok'), medio('m2', 'voz', 'generando')]);
+    expect(p.map((m) => [m.en, m.medio.id, m.medio.estado])).toEqual([
+      [6000, 'm1', 'generando'],
+      [6000, 'm2', 'generando'],
+      [7200, 'm1', 'ok'],
+    ]);
   });
 });

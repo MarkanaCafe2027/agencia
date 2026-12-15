@@ -24,6 +24,24 @@ export interface PasoVista {
   actualizado_en: string;
 }
 
+export type TipoMedio = "imagen" | "video" | "voz" | "musica";
+export type EstadoMedio = "generando" | "ok" | "error";
+
+/** J2 (D162): un medio de una pieza de la ejecución (imagen, clip de video, voz o música). */
+export interface MedioVista {
+  id: string;
+  pieza_id: string | null;
+  idea: string | null;
+  tipo: TipoMedio;
+  rol: string | null;
+  proveedor: string | null;
+  estado: EstadoMedio;
+  costo_usd: number | null;
+  error: string | null;
+  creado_en: string;
+  terminado_en: string | null;
+}
+
 export interface EjecucionVista {
   id: string;
   tipo: string;
@@ -37,6 +55,8 @@ export interface FotoAgencia {
   /** La ejecución pedida; si no se pidió, la que está en curso o, si no hay, la última. */
   ejecucion: EjecucionVista | null;
   pasos: PasoVista[];
+  /** J2: los medios de las piezas de esa ejecución, en el orden en que empezaron. */
+  medios: MedioVista[];
   /** Las últimas ejecuciones, para elegir cuál repetir. */
   recientes: EjecucionVista[];
   ahora: string;
@@ -82,12 +102,46 @@ export async function fotoAgencia(db: pg.Pool, ejecucionId?: string | null): Pro
         )
       ).rows.map((p) => ({ ...p, creado_en: iso(p.creado_en)!, actualizado_en: iso(p.actualizado_en)! }))
     : [];
+  const medios = ejecucion ? await mediosDeEjecucion(db, ejecucion.id) : [];
   return {
     agentes: agentes.rows,
     ejecucion,
     pasos,
+    medios,
     recientes: recientes.rows.map(ejecucionDesde),
     ahora: new Date().toISOString(),
+  };
+}
+
+/** J2: los medios de las piezas de una ejecución, con la idea de la pieza y el proveedor. */
+export async function mediosDeEjecucion(db: pg.Pool, ejecucionId: string): Promise<MedioVista[]> {
+  const { rows } = await db.query(
+    `select m.id, m.pieza_id, left(p.idea, 120) as idea, m.tipo, m.rol, pm.nombre as proveedor, m.estado,
+            m.costo_usd, left(m.error, 200) as error, m.creado_en, m.terminado_en
+       from medios_generados m
+       join piezas p on p.id = m.pieza_id
+       left join proveedores_medios pm on pm.id = m.proveedor_id
+      where p.ejecucion_id = $1
+      order by m.creado_en, m.id`,
+    [ejecucionId],
+  );
+  return rows.map(medioDesde);
+}
+
+/** Una fila de medios_generados (o el aviso de 019) como la ve la Agencia. */
+export function medioDesde(r: Record<string, unknown>): MedioVista {
+  return {
+    id: r.id as string,
+    pieza_id: (r.pieza_id as string | null) ?? null,
+    idea: (r.idea as string | null) || null,
+    tipo: r.tipo as TipoMedio,
+    rol: (r.rol as string | null) ?? null,
+    proveedor: (r.proveedor as string | null) ?? null,
+    estado: r.estado as EstadoMedio,
+    costo_usd: r.costo_usd == null ? null : Number(r.costo_usd),
+    error: (r.error as string | null) ?? null,
+    creado_en: iso(r.creado_en)!,
+    terminado_en: iso(r.terminado_en),
   };
 }
 

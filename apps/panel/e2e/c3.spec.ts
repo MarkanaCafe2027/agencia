@@ -146,3 +146,105 @@ test("la consultora apagada no abre la Agencia", async ({ page }) => {
   await expect(page.getByText("está apagada")).toBeVisible();
   await expect(page.locator("canvas")).toHaveCount(0);
 });
+
+// ---------- J2 (D162): medios en vivo ----------
+
+async function piezaConMedio(ejecucionId: string, tipo: "imagen" | "video" | "voz" | "musica"): Promise<string> {
+  return conAdmin(async (c) => {
+    const { rows: p } = await c.query(
+      `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, estado)
+       select $1, id, 'imagen', 'Café para tu reunión de fin de año', 'Reserva tu fecha.', 'borrador'
+         from cuentas_sociales where red = 'instagram' limit 1 returning id`,
+      [ejecucionId],
+    );
+    const { rows } = await c.query(
+      `insert into medios_generados (pieza_id, proveedor_id, tipo, rol, prompt, estado)
+       select $1, id, $2, case $2 when 'video' then 'clip' else $2 end, 'Cup in a garden', 'generando'
+         from proveedores_medios where tipo = $2 order by activo desc, clave limit 1 returning id`,
+      [p[0].id, tipo],
+    );
+    return rows[0].id;
+  });
+}
+
+const terminar = (id: string, estado: "ok" | "error", error?: string) =>
+  conAdmin((c) =>
+    c.query(`update medios_generados set estado = $2, error = $3, costo_usd = case when $2 = 'ok' then 0.039 end where id = $1`, [id, estado, error ?? null]),
+  );
+
+test("J2: una imagen en curso pone al Director de arte «Generando imagen», con su fila en Medios en curso", async ({ page }) => {
+  const e = await ejecucion("en_curso");
+  await page.goto("/markana/agencia");
+  await expect(page.getByTestId("medios-en-curso")).toHaveCount(0);
+  await page.waitForTimeout(500); // que el canal en vivo esté abierto
+
+  const id = await piezaConMedio(e, "imagen");
+  await expect(agente(page, "director_arte")).toHaveAttribute("data-estado", "generando", { timeout: 2000 });
+  await expect(agente(page, "director_arte")).toContainText("Generando imagen");
+  await expect(page.getByTestId("generando-director_arte")).toHaveText("Generando imagen");
+  const fila = page.getByTestId(`medio-${id}`);
+  await expect(fila).toHaveAttribute("data-estado", "generando");
+  await expect(fila).toContainText("Imagen");
+  await expect(fila.getByRole("link", { name: "Café para tu reunión de fin de año" })).toHaveAttribute("href", /\/markana\/pieza\//);
+  await expect(fila.getByTestId("estado-medio")).toHaveText(/^Generando… \d+ s$/);
+  await expect(page.getByTestId("resumen-medios")).toHaveText("0 listos · 1 en curso · 0 con error · US$0.00");
+
+  await terminar(id, "ok");
+  await expect(fila).toHaveAttribute("data-estado", "ok", { timeout: 2000 });
+  await expect(fila.getByTestId("estado-medio")).toHaveText(/^Lista en \d+ s · US\$0\.0390$/);
+  await expect(agente(page, "director_arte")).toHaveAttribute("data-estado", "espera");
+  await expect(page.getByTestId("resumen-medios")).toHaveText("1 listos · 0 en curso · 0 con error · US$0.0390");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("J2: un video con error muestra el motivo, y la foto inicial ya trae los medios", async ({ page }) => {
+  const e = await ejecucion("en_curso");
+  const musica = await piezaConMedio(e, "musica");
+  await page.goto("/markana/agencia");
+  await expect(agente(page, "productor_audio")).toContainText("Generando música");
+  await page.waitForTimeout(500);
+  const video = await piezaConMedio(e, "video");
+  await expect(agente(page, "productor_video")).toContainText("Generando video", { timeout: 2000 });
+  await terminar(video, "error", "Límite de gasto alcanzado");
+  await expect(page.getByTestId(`medio-${video}`).getByTestId("estado-medio")).toHaveText("Error: Límite de gasto alcanzado", { timeout: 2000 });
+  await expect(page.getByTestId(`medio-${musica}`)).toHaveAttribute("data-estado", "generando");
+  await expect(page.getByTestId("resumen-medios")).toContainText("0 listos · 1 en curso · 1 con error");
+});
+
+test("J2: sin WebGL, la lista también dice «Generando imagen»", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, tipo: string, ...resto: unknown[]) {
+      if (tipo.startsWith("webgl")) return null;
+      return (original as (...a: unknown[]) => unknown).call(this, tipo, ...resto);
+    } as typeof original;
+  });
+  const e = await ejecucion("en_curso");
+  await page.goto("/markana/agencia");
+  await expect(page.getByTestId("sin-webgl")).toBeVisible();
+  await page.waitForTimeout(500);
+  const id = await piezaConMedio(e, "imagen");
+  await expect(agente(page, "director_arte")).toContainText("Generando imagen", { timeout: 2000 });
+  await expect(page.getByTestId(`medio-${id}`)).toBeVisible();
+});
+
+test("J2: la repetición también reproduce los medios", async ({ page }) => {
+  const pasada = await ejecucion("ok", "now() - interval '2 hours'");
+  await paso(pasada, "director_arte", "ok", 0, 4);
+  const id = await piezaConMedio(pasada, "imagen");
+  await conAdmin((c) =>
+    c.query(
+      `update medios_generados set estado = 'ok', costo_usd = 0.039,
+              creado_en = (select iniciada_en from ejecuciones where id = $2) + interval '6 seconds',
+              terminado_en = (select iniciada_en from ejecuciones where id = $2) + interval '20 seconds'
+        where id = $1`,
+      [id, pasada],
+    ),
+  );
+  await page.goto("/markana/agencia");
+  await expect(page.getByTestId(`medio-${id}`)).toHaveAttribute("data-estado", "ok");
+  await page.getByRole("button", { name: "Repetir a 10x" }).click();
+  await expect(agente(page, "director_arte")).toHaveAttribute("data-estado", "generando", { timeout: 2000 });
+  await expect(page.getByTestId(`medio-${id}`)).toHaveAttribute("data-estado", "ok", { timeout: 3000 });
+  await expect(page.getByTestId("agencia")).toHaveAttribute("data-modo", "repetida");
+});

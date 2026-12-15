@@ -73,6 +73,11 @@ D161 en `docs/decisiones.md` y el estado en este plan. Después, «Generar plan�
 
 ## J2 · Medios en vivo en la Agencia de Marketing
 
+**Estado: hecho el 15 de diciembre (D162).** Diferencias con lo planeado (ver D162):
+- `terminado_en` lo pone un trigger de la base y no el worker;
+- el medio se muestra como texto en la etiqueta del agente, no como ícono;
+- los medios de montaje y de muestra de voz no se siguen (los de rehacer, sí).
+
 **Lo que pediste.** Que en «Agencia de Marketing» se vea, para seguirlo, cuando se está generando la imagen, el video, la voz o la música de cada pieza.
 
 **Lo que hay hoy.** El canal en vivo (`GET /api/{marca}/eventos`) avisa de los pasos de los agentes, los avisos y las ejecuciones. La tabla `medios_generados` ya anota cada medio con su estado `generando`, `ok` o `error`, pero no avisa a nadie. Por eso, mientras se generan los medios, la sala 3D se ve quieta.

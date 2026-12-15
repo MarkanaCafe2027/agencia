@@ -3,6 +3,7 @@
 // HU-32: pantalla Agencia de Marketing. Barra con la ejecución y el tiempo, la sala en 3D (o la
 // lista si no hay WebGL), el equipo con su estado, el panel lateral del agente elegido y la
 // repetición de una ejecución pasada a 10x. Se mantiene al día con el canal en vivo.
+// J2 (D162): también sigue los medios (imagen, video, voz y música) en «Medios en curso».
 
 import { TINTA } from "@agencia/estilo";
 import dynamic from "next/dynamic";
@@ -13,13 +14,16 @@ import { suscribirEnVivo, type EventoCliente } from "@/lib/en-vivo-cliente";
 import { duracion, fechaHoraCorta, usd } from "@/lib/formato";
 import { NOMBRE_ESTADO_EJECUCION, NOMBRE_TIPO } from "@/lib/nombres";
 import {
+  aplicarMedio,
   aplicarPaso,
   COLOR_ESTADO,
   estadosDeAgentes,
   NOMBRE_ESTADO,
+  programaMedios,
   programaRepeticion,
   transcurrido,
 } from "@/lib/vista-agencia";
+import { MediosEnCurso } from "./medios-en-curso";
 
 const AgenciaMarketing = dynamic(() => import("./AgenciaMarketing"), {
   ssr: false,
@@ -76,6 +80,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
 
   const aplicar = useCallback((f: FotoAgencia, e: EventoCliente): FotoAgencia | null => {
     if (e.tipo === "paso") return aplicarPaso(f, e.datos, new Date().toISOString());
+    if (e.tipo === "medio") return aplicarMedio(f, e.datos);
     if (e.tipo === "ejecucion") {
       if (f.ejecucion?.id === e.datos.id) {
         const terminada = e.datos.estado === "en_curso" ? null : new Date().toISOString();
@@ -127,7 +132,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
     [marca, recargar, aplicar],
   );
 
-  const estados = useMemo(() => estadosDeAgentes(foto.agentes, foto.pasos), [foto.agentes, foto.pasos]);
+  const estados = useMemo(() => estadosDeAgentes(foto.agentes, foto.pasos, foto.medios), [foto.agentes, foto.pasos, foto.medios]);
   const pasoElegido = elegido ? (estados.get(elegido)?.pasoId ?? null) : null;
   const estadoPasoElegido = pasoElegido ? foto.pasos.find((p) => p.id === pasoElegido)?.estado : undefined;
 
@@ -159,8 +164,19 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
     try {
       const f = await llamarApi<FotoAgencia>(`/api/${marca}/agencia?ejecucion=${aRepetir}`, "GET");
       const programa = programaRepeticion(f.ejecucion!, f.pasos, VELOCIDAD_REPETICION);
+      const deMedios = programaMedios(f.ejecucion!, f.medios, VELOCIDAD_REPETICION);
       setModo({ tipo: "repitiendo", id: aRepetir });
-      setFoto({ ...f, pasos: [] });
+      setFoto({ ...f, pasos: [], medios: [] });
+      for (const m of deMedios) {
+        relojes.current.push(
+          setTimeout(() => {
+            setFoto((x) => {
+              const existe = x.medios.some((y) => y.id === m.medio.id);
+              return { ...x, medios: existe ? x.medios.map((y) => (y.id === m.medio.id ? m.medio : y)) : [...x.medios, m.medio] };
+            });
+          }, m.en),
+        );
+      }
       for (const m of programa) {
         relojes.current.push(
           setTimeout(() => {
@@ -171,7 +187,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
           }, m.en),
         );
       }
-      const fin = programa.length ? programa[programa.length - 1].en : 0;
+      const fin = Math.max(programa.length ? programa[programa.length - 1].en : 0, deMedios.length ? deMedios[deMedios.length - 1].en : 0);
       relojes.current.push(setTimeout(() => setModo({ tipo: "repetida", id: aRepetir }), fin + 50));
     } catch (e) {
       setError((e as Error).message);
@@ -186,7 +202,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
   }
 
   const e = foto.ejecucion;
-  const animada = modo.tipo === "repitiendo" || [...estados.values()].some((x) => x.estado === "pensando");
+  const animada = modo.tipo === "repitiendo" || [...estados.values()].some((x) => x.estado === "pensando" || x.estado === "generando");
   const elegidoAgente = foto.agentes.find((a) => a.clave === elegido) ?? null;
 
   return (
@@ -287,12 +303,12 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
                   >
                     <span
                       aria-hidden
-                      className={`mt-1 h-3 w-3 shrink-0 rounded-full ${x.estado === "pensando" ? "animate-pulse" : ""}`}
+                      className={`mt-1 h-3 w-3 shrink-0 rounded-full ${x.estado === "pensando" || x.estado === "generando" ? "animate-pulse" : ""}`}
                       style={{ background: COLOR_ESTADO[x.estado] }}
                     />
                     <span className="min-w-0">
                       <span className="block font-semibold">{a.nombre}</span>
-                      <span className="block text-xs text-gris">{NOMBRE_ESTADO[x.estado]}</span>
+                      <span className="block text-xs text-gris">{x.etiqueta ?? NOMBRE_ESTADO[x.estado]}</span>
                     </span>
                   </button>
                 </li>
@@ -301,7 +317,8 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
           </ul>
         </div>
 
-        <aside ref={panel} aria-label="Detalle del agente" data-testid="detalle-agente" className="rounded-xl border-2 border-negro p-3 lg:self-start">
+        <div className="space-y-4 lg:self-start">
+        <aside ref={panel} aria-label="Detalle del agente" data-testid="detalle-agente" className="rounded-xl border-2 border-negro p-3">
           {!elegidoAgente ? (
             <p className="text-sm text-gris">Toca un agente para ver su último paso.</p>
           ) : (
@@ -312,7 +329,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
                   className="rounded-full px-2 py-0.5 text-xs font-semibold text-white"
                   style={{ background: estados.get(elegidoAgente.clave)!.estado === "espera" ? TINTA.secundaria : COLOR_ESTADO[estados.get(elegidoAgente.clave)!.estado] }}
                 >
-                  {NOMBRE_ESTADO[estados.get(elegidoAgente.clave)!.estado]}
+                  {estados.get(elegidoAgente.clave)!.etiqueta ?? NOMBRE_ESTADO[estados.get(elegidoAgente.clave)!.estado]}
                 </span>
                 <button type="button" onClick={() => setElegido(null)} className="ml-auto text-xs underline">
                   Cerrar
@@ -364,6 +381,8 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
             </div>
           )}
         </aside>
+        {foto.medios.length > 0 && <MediosEnCurso marca={marca} medios={foto.medios} ahora={ahora} />}
+        </div>
       </div>
     </div>
   );

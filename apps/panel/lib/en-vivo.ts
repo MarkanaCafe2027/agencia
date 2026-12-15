@@ -1,22 +1,25 @@
 // HU-32 y HU-26: canal en vivo. Una conexión dedicada por marca escucha los canales de Postgres
-// (pasos, avisos y ejecuciones, que llenan los triggers de 001_esquema.sql) y reparte cada aviso a
+// (pasos, avisos y ejecuciones, que llenan los triggers de 001_esquema.sql, y medios, de
+// 019_medios_en_vivo.sql) y reparte cada aviso a
 // los navegadores conectados a GET /api/{marca}/eventos. La conexión se abre con el primer
 // navegador, se cierra con el último y, si se cae, se vuelve a abrir sola.
 
 import pg from "pg";
 import { configuracionDb } from "./db";
 import type { Marca } from "./marcas";
+import { medioDesde, type MedioVista } from "./agencia";
 
 /** Así se ve la conexión en pg_stat_activity. */
 export const NOMBRE_CONEXION = "panel-en-vivo";
 
-export const CANALES = ["pasos", "avisos", "ejecuciones"] as const;
+export const CANALES = ["pasos", "avisos", "ejecuciones", "medios"] as const;
 type Canal = (typeof CANALES)[number];
 
 export type EventoEnVivo =
   | { tipo: "paso"; datos: { id: string; agente: string; estado: string; ejecucion_id: string } }
   | { tipo: "aviso"; datos: { id: string; tipo: string } }
-  | { tipo: "ejecucion"; datos: { id: string; tipo: string; estado: string } };
+  | { tipo: "ejecucion"; datos: { id: string; tipo: string; estado: string } }
+  | { tipo: "medio"; datos: MedioVista & { ejecucion_id: string | null } };
 
 type Oyente = (e: EventoEnVivo) => void;
 
@@ -94,7 +97,7 @@ class Escucha {
   }
 
   private async repartir(canal: Canal, payload?: string) {
-    let datos: Record<string, string>;
+    let datos: Record<string, any>;
     try {
       datos = JSON.parse(payload ?? "");
     } catch {
@@ -110,6 +113,8 @@ class Escucha {
       }
       if (!agente) return;
       evento = { tipo: "paso", datos: { id: datos.id, agente, estado: datos.estado, ejecucion_id: datos.ejecucion_id } };
+    } else if (canal === "medios") {
+      evento = { tipo: "medio", datos: { ...medioDesde(datos), ejecucion_id: datos.ejecucion_id ?? null } };
     } else if (canal === "avisos") {
       evento = { tipo: "aviso", datos: { id: datos.id, tipo: datos.tipo } };
     } else {
