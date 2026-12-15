@@ -1,0 +1,43 @@
+{
+  "fuente": "Formato de la API REST de Cloud Text-to-Speech (text:synthesize con una voz Chirp 3 HD) según su documentación pública. No es una llamada real: se confirma en el subpaso 11.3.",
+  "proveedor": {
+    "clave": "google_tts_chirp3",
+    "nombre": "Google Chirp 3 HD",
+    "modelo": "chirp3-hd",
+    "secreto": null,
+    "costoUnidad": 3e-05
+  },
+  "env": {},
+  "intercambios": [
+    {
+      "metodo": "GET",
+      "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+      "respuesta": {
+        "status": 200,
+        "json": {
+          "access_token": "ya29.token-de-prueba",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "metodo": "GET",
+      "url": "http://metadata.google.internal/computeMetadata/v1/project/project-id",
+      "respuesta": {
+        "status": 200,
+        "texto": "agencia-agentes-123"
+      }
+    },
+    {
+      "metodo": "POST",
+      "url": "https://texttospeech.googleapis.com/v1/text:synthesize",
+      "respuesta": {
+        "status": 200,
+        "json": {
+          "audioContent": "<audio-base64>"
+        }
+      }
+    }
+  ]
+}

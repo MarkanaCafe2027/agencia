@@ -53,7 +53,7 @@ export interface DatosProveedor {
 
 export class ErrorMedios extends Error {
   constructor(
-    public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'SIN_PROMPT' | 'SIMULADO_EN_LA_NUBE',
+    public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'SIN_PROMPT' | 'SIN_VOCES' | 'MONTAJE' | 'SIMULADO_EN_LA_NUBE',
     mensaje: string,
   ) {
     super(mensaje);

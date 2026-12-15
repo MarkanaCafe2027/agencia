@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import type { Almacen } from './almacen.js';
 import type { ClienteIA } from './ia.js';
 import type { OpcionesMedios } from './medios/index.js';
+import type { OpcionesAudio } from './audio/index.js';
 
 export type Marca = 'markana' | 'consultora';
 export const MARCAS: readonly Marca[] = ['markana', 'consultora'];
@@ -49,7 +50,7 @@ export interface Dependencias {
   /** Bucket de la marca; si falta, sale de STORAGE_EMULATOR_HOST y BUCKET (D104). */
   almacen?: Almacen;
   /** Generadores de medios; si falta, sale de MEDIOS_MODO (Paso 8.1). */
-  medios?: OpcionesMedios;
+  medios?: OpcionesMedios & OpcionesAudio;
 }
 
 export const registroConsola: Registro = {

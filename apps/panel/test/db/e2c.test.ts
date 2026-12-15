@@ -62,7 +62,7 @@ beforeEach(async () => {
     await a.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos cascade');
     await a.query('delete from medios_generados');
     await a.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
-                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' else 'vertex_veo' end)`);
+                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
     await a.query(REGLAS_INICIALES);
   }
 });
@@ -97,8 +97,11 @@ describe('HU-29 · Ajustes › Medios', () => {
     const r = await rutaMedios.GET(pedir('GET'), ctx({}));
     expect(r.status).toBe(200);
     const { medios } = await r.json();
-    expect(medios.map((m: TarjetaMedio) => m.tipo)).toEqual(['imagen', 'video']);
-    const [imagen, video] = medios as TarjetaMedio[];
+    expect(medios.map((m: TarjetaMedio) => m.tipo)).toEqual(['imagen', 'video', 'voz', 'musica']);
+    const [imagen, video, voz, musica] = medios as TarjetaMedio[];
+    expect(voz).toMatchObject({ activo: false, proveedor: 'google_tts_gemini', unidad: 'por carácter' });
+    expect(voz.proveedores.map((p) => p.clave).sort()).toEqual(['elevenlabs', 'google_tts_chirp3', 'google_tts_gemini']);
+    expect(musica).toMatchObject({ activo: false, proveedor: 'vertex_lyria', unidad: 'por 30 s' });
     expect(imagen).toMatchObject({ activo: false, proveedor: 'vertex_imagen', respaldo: null, limite_usd: 10, gasto_mes_usd: 1.75, unidad: 'por imagen' });
     expect(video).toMatchObject({ proveedor: 'vertex_veo', gasto_mes_usd: 0, unidad: 'por segundo' });
     expect(imagen.proveedores.map((p) => p.clave).sort()).toEqual(['flux', 'kling_imagen', 'vertex_imagen']);

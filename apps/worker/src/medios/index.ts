@@ -5,11 +5,12 @@ import type { Almacen } from '../almacen.js';
 import type { Dependencias } from '../tipos.js';
 import { crearAdaptador } from './adaptadores.js';
 import { entornoMedios, type EntornoMedios } from './http.js';
-import { costoEstimado, entraEnElLimite, gastoDelMes } from './presupuesto.js';
+import { costoEstimado, entraEnElLimite, gastoDelMes, type TipoConfig } from './presupuesto.js';
 import { generadorSimulado } from './simulado.js';
 import { ErrorMedios, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
 
 export * from './tipos.js';
+export type { TipoConfig } from './presupuesto.js';
 
 export interface OpcionesMedios {
   /** simulado: siempre el proveedor de prueba (8.1). real: lo que diga medios_config. */
@@ -38,24 +39,30 @@ export function comprobarModoMedios(env: NodeJS.ProcessEnv = process.env): void 
  * Qué tipos de medio están encendidos (HU-29). En modo simulado, todos: en local se prueba todo
  * sin costo. Sin la tabla medios_config (antes del Paso 8), ninguno.
  */
-export async function mediosEncendidos(deps: Pick<Dependencias, 'db'>, opciones: OpcionesMedios): Promise<Record<TipoMedio, boolean>> {
-  if (opciones.modo === 'simulado') return { imagen: true, video: true };
+export async function mediosEncendidos(deps: Pick<Dependencias, 'db'>, opciones: OpcionesMedios): Promise<Record<TipoConfig, boolean>> {
+  if (opciones.modo === 'simulado') return { imagen: true, video: true, voz: true, musica: true };
   const { rows } = await deps.db.query(
     `select tipo, habilitado from medios_config`,
   ).catch(() => ({ rows: [] as { tipo: string; habilitado: boolean }[] }));
-  const de = (t: TipoMedio) => rows.some((r) => r.tipo === t && r.habilitado === true);
-  return { imagen: de('imagen'), video: de('video') };
+  const de = (t: TipoConfig) => rows.some((r) => r.tipo === t && r.habilitado === true);
+  return { imagen: de('imagen'), video: de('video'), voz: de('voz'), musica: de('musica') };
 }
 
 /** Las combinaciones que necesitan video (HU-29 CA3: con el video apagado no se proponen). */
 export const COMBINACIONES_VIDEO = ['texto_video', 'solo_video'];
 
 /** Texto del marcador {{medios}} para el Director. */
-export function textoMedios(e: Record<TipoMedio, boolean>): string {
-  return [
+export function textoMedios(e: Partial<Record<TipoConfig, boolean>>): string {
+  const lineas = [
     `- imagen: ${e.imagen ? 'encendida' : 'apagada (las piezas con imagen van con foto_tal_cual)'}`,
     `- video: ${e.video ? 'encendido' : 'apagado (no propongas texto_video ni solo_video)'}`,
-  ].join('\n');
+  ];
+  // Voz y música solo importan si hay video (E3a).
+  if (e.video) {
+    lineas.push(`- voz: ${e.voz ? 'encendida' : 'apagada (los videos van sin locución: solo música y texto en pantalla)'}`);
+    lineas.push(`- música: ${e.musica ? 'encendida' : 'apagada (los videos van sin música)'}`);
+  }
+  return lineas.join('\n');
 }
 
 export interface Proveedor {
@@ -76,7 +83,7 @@ export interface Eleccion {
 
 const PROVEEDOR = `id, clave, nombre, modelo, secreto, costo_unidad_usd::float8 as "costoUnidad"`;
 
-export async function elegirProveedores(deps: Pick<Dependencias, 'db'>, tipo: TipoMedio, opciones: OpcionesMedios): Promise<Eleccion> {
+export async function elegirProveedores(deps: Pick<Dependencias, 'db'>, tipo: TipoConfig, opciones: OpcionesMedios): Promise<Eleccion> {
   const { rows: config } = await deps.db.query(
     `select proveedor_id, respaldo_id, habilitado, limite_mensual_usd::float8 as limite from medios_config where tipo = $1`,
     [tipo],
@@ -159,9 +166,12 @@ export async function generarMedio(
     }
     for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR; intento++) {
       const { rows } = await deps.db.query(
-        `insert into medios_generados (pieza_id, proveedor_id, tipo, prompt, formato, segundos, referencias)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-        [encargo.piezaId, p.id, pedido.tipo, pedido.prompt, pedido.formato, pedido.tipo === 'video' ? pedido.segundos ?? null : null, encargo.referencias],
+        `insert into medios_generados (pieza_id, proveedor_id, tipo, rol, prompt, formato, segundos, referencias)
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+        [
+          encargo.piezaId, p.id, pedido.tipo, pedido.tipo === 'video' ? 'clip' : 'imagen', pedido.prompt, pedido.formato,
+          pedido.tipo === 'video' ? pedido.segundos ?? null : null, encargo.referencias,
+        ],
       );
       const medioId: string = rows[0].id;
       try {

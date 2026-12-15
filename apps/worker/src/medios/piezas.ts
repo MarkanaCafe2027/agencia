@@ -4,10 +4,11 @@
 import { avisar } from '../avisos.js';
 import { almacenDesdeEntorno, type Almacen } from '../almacen.js';
 import type { Dependencias } from '../tipos.js';
-import { unirClips } from './ffmpeg.js';
+import { montarVideoDePieza } from '../editor/index.js';
+import type { OpcionesAudio } from '../audio/index.js';
 import {
   elegirProveedores, formatoDePieza, generarMedio, opcionesMediosDesdeEntorno,
-  ErrorMedios, MAX_SEGUNDOS_VIDEO, PX, type Eleccion, type OpcionesMedios, type Referencia, type TipoMedio,
+  ErrorMedios, MAX_SEGUNDOS_VIDEO, type Eleccion, type OpcionesMedios, type Referencia, type TipoConfig, type TipoMedio,
 } from './index.js';
 
 export interface PiezaParaMedios {
@@ -18,6 +19,10 @@ export interface PiezaParaMedios {
   referencias: string[];
   arte: Record<string, unknown>;
   guion: Record<string, unknown>;
+  /** Del Productor de audio: líneas con voz y estilo, música y mezcla (Paso 8.3). */
+  audio?: Record<string, unknown>;
+  /** Del Editor de video: se usa el texto del cierre (la EDL la arma el worker, D129). */
+  montaje?: Record<string, unknown>;
 }
 
 export type EstadoMedios = 'ok' | 'sin_medios' | 'apagado' | 'limite' | 'error';
@@ -104,8 +109,8 @@ export async function mediosDePieza(
   deps: Pick<Dependencias, 'db' | 'ahora' | 'log'>,
   almacen: Almacen,
   p: PiezaParaMedios,
-  elecciones: Map<TipoMedio, Eleccion>,
-  opciones: OpcionesMedios,
+  elecciones: Map<TipoConfig, Eleccion>,
+  opciones: OpcionesMedios & OpcionesAudio,
 ): Promise<ResultadoMedios> {
   const tipo = tipoDe(p.combinacion);
   // HU-21: con la foto tal cual no se genera nada; solo_texto no lleva medio.
@@ -118,6 +123,7 @@ export async function mediosDePieza(
   try {
     const ref = await referenciaPrincipal(deps, almacen, p);
     let archivo: string;
+    let alerta: string | null = null;
     if (tipo === 'imagen') {
       const prompts = promptsDeArte(p.arte).slice(0, p.combinacion === 'texto_carrusel' ? 10 : 1);
       if (!prompts.length) throw new ErrorMedios('SIN_PROMPT', 'el Director de arte no dejó prompts para esta pieza');
@@ -135,17 +141,15 @@ export async function mediosDePieza(
         const g = await generarMedio(deps, almacen, eleccion, { piezaId: p.id, pedido: { prompt: e.prompt, tipo, formato, referencia: ref.referencia, segundos: e.segundos }, referencias: ref.ids }, opciones);
         clips.push(g);
       }
-      if (clips.length === 1) archivo = clips[0].archivo;
-      else {
-        // Unión provisoria sin audio: el montaje con voces, música y subtítulos llega en E3.
-        const [W, H] = PX[formato];
-        const unido = await unirClips(await Promise.all(clips.map((c) => almacen.leer(c.archivo))), W, H);
-        archivo = clips[0].archivo.replace(/[^/]+$/, 'video.mp4');
-        await almacen.subir(archivo, unido, 'video/mp4');
-      }
+      // Pasos 8.3 a 8.5: voces, música, subtítulos, cierre y volumen a -14 LUFS.
+      const montado = await montarVideoDePieza(
+        deps, almacen, { id: p.id, guion: p.guion, audio: p.audio ?? {}, montaje: p.montaje ?? {} }, clips, formato, elecciones, opciones,
+      );
+      archivo = montado.archivo;
+      alerta = montado.alerta;
     }
     // Lo generado con IA lleva la etiqueta (Paso 8, «Etiqueta de IA»).
-    await marcar(deps, p.id, { archivo, etiquetaIa: true, fotoBase: ref.fotoBase, alerta: null });
+    await marcar(deps, p.id, { archivo, etiquetaIa: true, fotoBase: ref.fotoBase, alerta });
     return { piezaId: p.id, estado: 'ok', archivo };
   } catch (e) {
     const limite = e instanceof ErrorMedios && e.codigo === 'LIMITE';
@@ -167,8 +171,8 @@ export async function generarMediosDePiezas(
 ): Promise<ResultadoMedios[]> {
   const almacen = deps.almacen ?? almacenDesdeEntorno(deps.marca);
   const opciones = deps.medios ?? opcionesMediosDesdeEntorno();
-  const elecciones = new Map<TipoMedio, Eleccion>();
-  for (const tipo of ['imagen', 'video'] as const) elecciones.set(tipo, await elegirProveedores(deps, tipo, opciones));
+  const elecciones = new Map<TipoConfig, Eleccion>();
+  for (const tipo of ['imagen', 'video', 'voz', 'musica'] as const) elecciones.set(tipo, await elegirProveedores(deps, tipo, opciones));
 
   const resultados: ResultadoMedios[] = [];
   for (const p of piezas) resultados.push(await mediosDePieza(deps, almacen, p, elecciones, opciones));

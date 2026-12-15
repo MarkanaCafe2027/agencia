@@ -25,8 +25,10 @@ beforeAll(() => {
 }, 120_000);
 beforeEach(async () => {
   await prepararBase(admin);
-  await admin.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
-                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' else 'vertex_veo' end)`);
+  await admin.query(`update medios_config set habilitado = false, limite_mensual_usd = 10,
+                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo'
+                                                           when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end),
+                       respaldo_id = case tipo when 'voz' then (select id from proveedores_medios where clave = 'google_tts_chirp3') end`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
   await admin.query(`delete from reglas_estilo where valor = 'cafecito rico'`);
   await admin.query(`update proveedores_medios set modelo = 'MODELO_FLUX', costo_unidad_usd = 0.014 where clave = 'flux'`);
@@ -74,12 +76,16 @@ function generadorFalso(costoUsd: number, falla = false): GeneradorMedios & { pe
 }
 
 describe('005_medios.sql', () => {
-  it('trae los 8 proveedores, el interruptor apagado en Vertex y las reglas de CLAUDE.md', async () => {
+  it('trae los 14 proveedores (8 de 005 y 6 de audio en 006), los interruptores apagados y las reglas de CLAUDE.md', async () => {
     expect((await filas('select clave from proveedores_medios order by clave')).map((r) => r.clave)).toEqual([
-      'flux', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen', 'simulado_video', 'vertex_imagen', 'vertex_veo',
+      'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
+      'simulado_musica', 'simulado_video', 'simulado_voz', 'vertex_imagen', 'vertex_lyria', 'vertex_veo',
     ]);
     expect(await filas(`select m.tipo, p.clave, m.habilitado from medios_config m join proveedores_medios p on p.id = m.proveedor_id order by m.tipo`))
-      .toEqual([{ tipo: 'imagen', clave: 'vertex_imagen', habilitado: false }, { tipo: 'video', clave: 'vertex_veo', habilitado: false }]);
+      .toEqual([
+        { tipo: 'imagen', clave: 'vertex_imagen', habilitado: false }, { tipo: 'musica', clave: 'vertex_lyria', habilitado: false },
+        { tipo: 'video', clave: 'vertex_veo', habilitado: false }, { tipo: 'voz', clave: 'google_tts_gemini', habilitado: false },
+      ]);
     expect((await filas(`select secreto from proveedores_medios where clave = 'flux'`))[0].secreto).toBe('markana-flux-key');
     const reglas = await filas(`select tipo, valor from reglas_estilo where tipo like 'max_%' order by tipo`);
     expect(reglas).toEqual([{ tipo: 'max_emojis', valor: '2' }, { tipo: 'max_exclamaciones', valor: '1' }, { tipo: 'max_hashtags', valor: '3' }]);
@@ -121,7 +127,7 @@ describe('plan con medios simulados (8.1)', () => {
     expect(medios.every((m) => m.clave === 'simulado_imagen' && m.estado === 'ok' && m.costo === 0 && m.tipo === 'imagen')).toBe(true);
   });
 
-  it('un video junta sus escenas en un solo MP4 de 9:16; foto tal cual y solo texto no generan nada', async () => {
+  it('un video junta sus escenas con el cierre en un MP4 de 9:16 de al menos 10 s; foto tal cual y solo texto no generan nada', async () => {
     const almacen = almacenEnMemoria();
     const piezas = [
       pieza(0, {
@@ -139,13 +145,15 @@ describe('plan con medios simulados (8.1)', () => {
     expect(r).toMatchObject({ estado: 'ok', conMedios: 3 });
 
     const [video] = await filas(`select id, archivo from piezas where formato = 'reel'`);
-    expect(video.archivo).toMatch(/\/video\.mp4$/);
-    expect(await duracion(almacen.archivos.get(video.archivo)!.bytes)).toBeCloseTo(4, 0);
-    const clips = await filas(`select segundos, formato, prompt from medios_generados where pieza_id = $1 order by creado_en`, [video.id]);
+    expect(video.archivo).toMatch(/\/montaje-[0-9a-f-]+\.mp4$/);
+    // 4 s de escenas se alargan a 8,5 s y se suma el cierre de 1,5 s: el mínimo de 10 s.
+    expect(await duracion(almacen.archivos.get(video.archivo)!.bytes)).toBeCloseTo(10, 0);
+    const clips = await filas(`select segundos, formato, prompt, rol from medios_generados where pieza_id = $1 order by creado_en`, [video.id]);
     expect(clips).toEqual([
-      { segundos: 2, formato: '9:16', prompt: 'Cold brew poured over ice. Camera: slow zoom in' },
-      { segundos: 2, formato: '9:16', prompt: 'Hands holding two cups' },
+      { segundos: 2, formato: '9:16', prompt: 'Cold brew poured over ice. Camera: slow zoom in', rol: 'clip' },
+      { segundos: 2, formato: '9:16', prompt: 'Hands holding two cups', rol: 'clip' },
     ]);
+    expect(await filas(`select estado from montajes where pieza_id = $1`, [video.id])).toEqual([{ estado: 'ok' }]);
     const sinMedio = await filas(`select archivo, etiqueta_ia from piezas where modo_fuente = 'foto_tal_cual' or texto is not null and archivo is null`);
     expect(sinMedio.length).toBeGreaterThanOrEqual(2);
     expect(sinMedio.every((p) => p.archivo === null && p.etiqueta_ia === false)).toBe(true);

@@ -133,7 +133,7 @@ describe('Inicio (HU-03)', () => {
   it('CA2: US$1.20 en modelos y US$0.80 en medios, por separado y con el límite de medios', async () => {
     await gastoModelos(0.7, 0.5);
     // Tablas reales de 005_medios.sql (E2a): un límite por tipo; Inicio muestra la suma (D106).
-    await admin.query(`update medios_config set limite_mensual_usd = case tipo when 'imagen' then 6 else 4 end`);
+    await admin.query(`update medios_config set limite_mensual_usd = case tipo when 'imagen' then 6 when 'video' then 4 else 0 end`);
     const id = await pieza('borrador', '2026-12-15T15:00:00Z');
     await admin.query(
       `insert into medios_generados (pieza_id, proveedor_id, tipo, prompt, estado, costo_usd, creado_en)
@@ -150,7 +150,8 @@ describe('Inicio (HU-03)', () => {
   it('sin medios generados en el mes, el gasto de medios es 0 y el límite es la suma por tipo', async () => {
     await gastoModelos(1.2);
     const d = await datosInicio(db('markana'), 'markana', AHORA);
-    expect(d.gasto_mes).toEqual({ modelos_usd: 1.2, medios_usd: 0, limite_medios_usd: 20 });
+    // Imagen, video, voz y música (006_audio.sql), con US$10 cada uno.
+    expect(d.gasto_mes).toEqual({ modelos_usd: 1.2, medios_usd: 0, limite_medios_usd: 40 });
   });
 
   it('avisos: ejecuciones con error de los últimos 7 días y piezas en error', async () => {

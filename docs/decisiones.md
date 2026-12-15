@@ -27,6 +27,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | `ba47607` |
 | E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
 | E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
+| E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | (pendiente) |
+| E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Por hacer | — |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -44,6 +46,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run skills:cargar` para cargar la nueva versión del skill del Director (marcador `{{medios}}`) | E2c | Tú |
 | `npm run db:reset:local` (cambió `005_medios.sql`), luego `npm run referencias:subir` y `docker compose build panel worker-markana` (el panel ahora trae sharp y heic-decode). Prueba subir una foto HEIC desde el celular en Biblioteca | E2d | Tú |
 | Copiar `IG_USER_ID` y `FB_PAGE_ID` de `.env.example` a tu `.env.markana` con los IDs de Meta, y el mismo token en `IG_TOKEN` y `FB_PAGE_TOKEN` | D125 | Tú |
+| `npm run db:reset:local` (nuevo `006_audio.sql`), `docker compose build worker-markana` y un plan con `MEDIOS_MODO=simulado`: el reel sale con voces de espeak-ng, música, subtítulos y cierre | E3a | Tú |
+| Escuchar las voces de Gemini-TTS en `es-US` y elegir las 3 del catálogo (`VOZ_1` a `VOZ_3`) cuando Text-to-Speech esté activo (11.3) | E3a (D127) | Tú + Code |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -328,3 +332,31 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Token:** con Instagram conectado a la página, el token de la página sirve para las dos redes. Va el mismo valor en `IG_TOKEN` y `FB_PAGE_TOKEN`.
   - **Fuera de Git:** los IDs no son secretos, pero van solo en el `.env` de la marca, como pidió el dueño. `.env.example` los nombra sin valores.
 
+
+### E3a · Voces, música y montaje (Pasos 8.3 a 8.6)
+
+- **D126. E3 en dos partes:** E3a es todo lo del worker (esquema, voces, música, lista de edición y render). E3b es el panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y los botones Otra voz, Otra música y Volver a montar.
+- **D127. `006_audio.sql`:**
+  - **Proveedores nuevos:** `google_tts_gemini` (principal de voz), `google_tts_chirp3` (su respaldo), `elevenlabs` (secreto `markana-elevenlabs-key`), `vertex_lyria` (música) y los simulados `simulado_voz` y `simulado_musica`. Como en E2b, el modelo es un marcador `MODELO_*` hasta que haya cuentas (13.7): con el marcador el adaptador no se llama.
+  - **Costo:** la voz se cobra por carácter y la música por pista de 30 s (una alcanza para un video de 15 s). `medios_config` suma las filas `voz` y `musica`, apagadas y con US$5 de límite cada una. Inicio suma los 4 límites (D106).
+  - **Catálogo `voces`:** `narradora`, `barista` y `cliente` (una mamá o un papá que celebra), en `es-US` (corrección 8) y con Gemini-TTS. Los nombres de voz son `VOZ_1` a `VOZ_3` hasta escucharlas en 11.3. `usar_voz(clave, proveedor, voz_id)` cambia el proveedor y la voz de una clave; lo usará el panel en E3b.
+  - **`medios_generados.rol`:** `imagen`, `clip`, `voz` o `musica`, para que la Biblioteca y el reproductor separen las pistas.
+  - **`montajes`:** una fila por render, con la lista de edición, el MP4 final, los subtítulos WebVTT, la duración, el volumen medido (LUFS), el estado y una alerta. El reproductor de E3b lee la última.
+  - **Frase de muestra de las voces:** el plan decía «te esperamos hoy… hasta las once», que las reglas de marca prohíben. Queda «Hola, somos Markana. Llevamos el café a tu evento. Escríbenos por WhatsApp y reserva tu fecha.»
+  - **Simulado:** las voces salen de espeak-ng (`es-419`) con un tono distinto por clave, así un diálogo se distingue. La música es un acorde suave hecho con FFmpeg. Ninguno cuesta.
+- **D128. Una pista de voz por línea:** Gemini-TTS puede hacer un diálogo de dos voces en una llamada, pero entonces no se sabe cuándo empieza cada línea. Con una llamada por línea, el worker mide cada pista y los subtítulos caen justo. La instrucción de estilo de la línea se suma a la de la voz del catálogo. La voz usa primero el proveedor que le asignó el catálogo (HU-31 CA2) y después el principal y el respaldo de `medios_config`, con dos intentos cada uno y el mismo control de presupuesto que las imágenes.
+- **D129. La lista de edición la arma el worker, no el modelo:** el skill del Editor de video pide un JSON con los cortes, pero los cortes dependen de las duraciones reales de los clips y de las voces, que solo se conocen después de generarlos. El worker aplica las reglas del skill en código (`apps/worker/src/editor/edl.ts`) y guarda el resultado en `montajes.edl`, con el mismo formato:
+  - las voces van una detrás de otra desde 0,5 s, con 0,3 s entre líneas, y nunca se aceleran;
+  - con voz, las escenas duran lo que la voz más 0,5 s; sin voz, lo que suman los clips;
+  - si sobra, se recorta la escena más larga; si falta, se alarga la última con su último cuadro;
+  - del guion se usan las líneas del Productor de audio (o, si no hay, la locución del Productor de video), el prompt de música, la mezcla y el texto del cierre.
+- **D130. Subtítulos en DM Sans:** el plan los ponía en Fredoka, pero en CLAUDE.md Fredoka es solo para títulos. Van en DM Sans Medium, verde Markana sobre una caja negra (par aprobado del libro), abajo al centro y por encima de la barra de Instagram. Como mucho 2 líneas de 32 caracteres; cada bloque dura según cuántas letras tiene. Se queman en el video (mucha gente ve sin sonido) y se guardan en WebVTT para el reproductor del panel. Sin voz, los subtítulos salen del texto en pantalla de cada escena.
+- **D131. Duración y cierre:** el video dura de 10 a 15 s (CLAUDE.md; el skill decía hasta 30 y la prueba del plan, 20). Eso incluye el cierre de 1,5 s, así que las escenas van de 8,5 a 13,5 s. Si la locución no cabe, la línea que sobra queda fuera y la pieza lleva la alerta «Acorta el guion». El skill pedía en el cierre «el logo y la ubicación u horario», pero Markana no tiene local ni horario. El cierre es el logo círculo sobre blanco y el CTA en Fredoka mayúscula verde oscuro. El CTA es uno de los tres de la marca; si el guion trae otro texto, va «Escríbenos por WhatsApp». Si el logo no está en el bucket, el cierre sale solo con el CTA y avisa: el logo nunca se dibuja.
+- **D132. Mezcla y volumen:**
+  - **Música:** va en bucle hasta el final, con fundidos. Baja sola cuando alguien habla (compresor con la voz como guía), según la mezcla del Productor de audio (por defecto, −10 dB sola y −18 dB bajo la voz).
+  - **Volumen:** se normaliza en dos pasadas a −14 LUFS con picos de −1,5 dB, y se vuelve a medir en el MP4 final. La medida queda en `montajes.lufs` (HU-23 CA2 pide −14 ±1).
+  - **Salida:** H.264 a 30 cuadros por segundo y AAC a 160 kbps.
+  - **Si una voz o la música fallan** (o llegan al límite de gasto), el video sale igual sin esa pista y con la alerta («Sin locución: …»). Si el render falla, la pieza queda con la alerta y la fila de `montajes` en `error`. Los clips quedan pagados en `medios_generados`, y en E3b se pueden volver a montar sin generarlos otra vez.
+- **D133. Pruebas:**
+  - **Adaptadores:** Gemini-TTS, Chirp 3, ElevenLabs y Lyria se prueban con respuestas grabadas en `apps/worker/test/grabaciones/`, como en E2b. Se confirman con la primera llamada real (11.3 y 13.7).
+  - **Pruebas con base:** las de `montaje.test.ts` miden la duración y los LUFS del MP4 final con FFmpeg. También prueban que la voz del barista con ElevenLabs va por ElevenLabs, el respaldo de Chirp 3, el límite de voz y una locución que no cabe.

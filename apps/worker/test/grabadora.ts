@@ -8,7 +8,7 @@ import type { DatosProveedor } from '../src/medios/tipos.ts';
 interface Intercambio {
   metodo: string;
   url: string;
-  respuesta: { status: number; json?: unknown; texto?: string; cuerpo?: '<imagen>' | '<video>'; tipo?: string };
+  respuesta: { status: number; json?: unknown; texto?: string; cuerpo?: '<imagen>' | '<video>' | '<audio>'; tipo?: string };
 }
 
 export interface Grabacion {
@@ -28,6 +28,9 @@ export interface PedidoVisto {
 export interface Archivos {
   imagen?: Buffer;
   video?: Buffer;
+  /** Voz (E3a): un WAV o un MP3, según el proveedor. */
+  audio?: Buffer;
+  musica?: Buffer;
 }
 
 export function leerGrabacion(nombre: string): Grabacion {
@@ -37,6 +40,8 @@ export function leerGrabacion(nombre: string): Grabacion {
 function rellenar(valor: unknown, archivos: Archivos): unknown {
   if (valor === '<imagen-base64>') return archivos.imagen!.toString('base64');
   if (valor === '<video-base64>') return archivos.video!.toString('base64');
+  if (valor === '<audio-base64>') return archivos.audio!.toString('base64');
+  if (valor === '<musica-base64>') return archivos.musica!.toString('base64');
   if (Array.isArray(valor)) return valor.map((v) => rellenar(v, archivos));
   if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, rellenar(v, archivos)]));
   return valor;
@@ -56,7 +61,7 @@ export function reproducir(g: Grabacion, archivos: Archivos, cambios: Partial<En
     if (sig.metodo !== metodo || sig.url !== url) throw new Error(`se esperaba ${sig.metodo} ${sig.url} y llegó ${metodo} ${url}`);
     const r = sig.respuesta;
     if (r.cuerpo) {
-      const bytes = r.cuerpo === '<imagen>' ? archivos.imagen! : archivos.video!;
+      const bytes = r.cuerpo === '<imagen>' ? archivos.imagen! : r.cuerpo === '<audio>' ? archivos.audio! : archivos.video!;
       return new Response(new Uint8Array(bytes), { status: r.status, headers: { 'content-type': r.tipo ?? 'application/octet-stream', 'content-length': String(bytes.length) } });
     }
     if (r.texto !== undefined) return new Response(r.texto, { status: r.status, headers: { 'content-type': 'text/plain' } });

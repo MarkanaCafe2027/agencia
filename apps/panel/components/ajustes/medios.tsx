@@ -13,6 +13,8 @@ const NOMBRE: Record<string, string> = { imagen: "Imagen", video: "Video", voz: 
 const APAGADO: Record<string, string> = {
   imagen: "Apagado: no se genera ninguna imagen. El plan propone las piezas con tu foto tal cual.",
   video: "Apagado: no se genera ningún video y el plan no propone piezas de video.",
+  voz: "Apagada: los videos van sin locución, solo con música y texto en pantalla.",
+  musica: "Apagada: los videos van sin música.",
 };
 const campo = "w-full rounded-lg border-2 border-negro bg-white px-2 py-1.5 text-sm";
 

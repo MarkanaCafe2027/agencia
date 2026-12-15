@@ -200,7 +200,7 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
       deps,
       listas.map((p, i) => ({
         id: ids[i], formato: p.formato, combinacion: p.combinacion, modo_fuente: p.modo_fuente,
-        referencias: p.referencias, arte: p.arte, guion: p.guion,
+        referencias: p.referencias, arte: p.arte, guion: p.guion, audio: p.audio, montaje: p.montaje,
       })),
       nombreMarca,
     );

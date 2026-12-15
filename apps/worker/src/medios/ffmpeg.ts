@@ -6,23 +6,28 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const FPS = 30;
+export const FPS = 30;
 
-function correr(programa: string, args: string[]): Promise<string> {
+export async function correr(programa: string, args: string[], o: { cwd?: string } = {}): Promise<string> {
+  return (await correrConSalidas(programa, args, o)).salida;
+}
+
+/** Como `correr`, pero también entrega lo que el programa escribió en stderr (loudnorm informa ahí). */
+export function correrConSalidas(programa: string, args: string[], o: { cwd?: string } = {}): Promise<{ salida: string; errores: string }> {
   return new Promise((resolve, reject) => {
-    const p = spawn(programa, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(programa, args, { stdio: ['ignore', 'pipe', 'pipe'], cwd: o.cwd });
     let salida = '';
     let errores = '';
     p.stdout.on('data', (d) => (salida += d));
     p.stderr.on('data', (d) => (errores += d));
     p.on('error', (e) => reject(new Error(`No pude correr ${programa}: ${e.message}`)));
     p.on('close', (codigo) =>
-      codigo === 0 ? resolve(salida) : reject(new Error(`${programa} terminó con ${codigo}: ${errores.trim().split('\n').slice(-3).join(' ')}`)),
+      codigo === 0 ? resolve({ salida, errores }) : reject(new Error(`${programa} terminó con ${codigo}: ${errores.trim().split('\n').slice(-3).join(' ')}`)),
     );
   });
 }
 
-async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
+export async function enCarpeta<T>(trabajo: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'medios-'));
   try {
     return await trabajo(dir);

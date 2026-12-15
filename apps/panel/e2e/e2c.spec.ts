@@ -9,7 +9,7 @@ async function restaurar() {
   await conAdmin(async (c) => {
     await c.query("delete from medios_generados");
     await c.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
-                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' else 'vertex_veo' end)`);
+                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
     await c.query("delete from reglas_estilo");
     await c.query(`insert into reglas_estilo (tipo, valor) values ('max_emojis', '2'), ('max_hashtags', '3'), ('max_exclamaciones', '1'),
                      ('frase_prohibida', 'descubre'), ('frase_prohibida', 'sumérgete'), ('frase_prohibida', 'estimado cliente')`);
@@ -37,7 +37,10 @@ const config = (tipo: string) =>
 test.describe("HU-29 · Ajustes › Medios", () => {
   test("cambia el proveedor, enciende el interruptor y guarda el límite; un límite negativo muestra el error", async ({ page }) => {
     await page.goto("/markana/ajustes");
-    await expect(page.locator('[data-testid^="medio-"]')).toHaveCount(2);
+    await expect(page.locator('[data-testid^="medio-"]')).toHaveCount(4);
+    // Voz y música (006_audio.sql) aparecen apagadas y dicen qué pasa con los videos.
+    await expect(page.getByTestId("medio-voz").getByText("Apagada: los videos van sin locución, solo con música y texto en pantalla.")).toBeVisible();
+    await expect(page.getByTestId("medio-musica").getByText("Apagada: los videos van sin música.")).toBeVisible();
     const imagen = page.getByTestId("medio-imagen");
     await expect(imagen.getByText("Antes de encenderlo: falta el ID del modelo")).toBeVisible();
 

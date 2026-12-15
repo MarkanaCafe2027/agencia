@@ -1,5 +1,5 @@
-// HU-29: Ajustes › Medios. Una tarjeta por fila de medios_config (imagen y video; voz y música
-// llegan con 006_audio.sql en E3 y aparecen solas): proveedor, respaldo, interruptor, límite
+// HU-29: Ajustes › Medios. Una tarjeta por fila de medios_config (imagen y video de 005; voz y
+// música de 006_audio.sql, E3a): proveedor, respaldo, interruptor, límite
 // mensual, gasto del mes en hora de Lima y costo por unidad. Cambiar el proveedor usa
 // usar_proveedor, como pide la historia.
 
