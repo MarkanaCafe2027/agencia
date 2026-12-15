@@ -55,7 +55,7 @@ let conAlerta: string;
 let limpia: string;
 beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
-  const { rows } = await admin.query(`insert into cuentas_sociales (red, handle, publica_auto) values ('instagram', '@markanacafe', true) returning id`);
+  const { rows } = await admin.query(`insert into cuentas_sociales (red, handle, publica_auto) values ('instagram', '@markana_cafe', true) returning id`);
   const insertar = async (alerta: string | null) =>
     (
       await admin.query(

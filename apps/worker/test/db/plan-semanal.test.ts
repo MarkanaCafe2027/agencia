@@ -37,7 +37,7 @@ describe('config', () => {
     expect(director).toContain('Markana Café');
     expect(director).toContain('«Reserva tu fecha»');
     expect(director).toContain('precios todavía no están definidos');
-    expect(director).toContain('instagram @markanacafe: se publica sola');
+    expect(director).toContain('instagram @markana_cafe: se publica sola');
   });
 });
 

@@ -64,7 +64,7 @@ export async function prepararBase(admin: pg.Pool) {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   await admin.query(
     `insert into cuentas_sociales (red, handle, publica_auto) values
-       ('instagram', '@markanacafe', true), ('facebook', 'Markana Café', true), ('linkedin', 'Markana Café', false)`,
+       ('instagram', '@markana_cafe', true), ('facebook', 'Markana Café', true), ('linkedin', 'Markana Café', false)`,
   );
   await admin.query('update modelos_ia set precio_in_usd_mtok = 0.5, precio_out_usd_mtok = 2');
 }

@@ -14,7 +14,7 @@ test.beforeEach(async () => {
   ids = await conAdmin(async (c) => {
     await c.query("delete from pasos_ejecucion; delete from ejecuciones");
     const { rows: cuentas } = await c.query(`select id, red from cuentas_sociales`);
-    const { rows: tt } = await c.query(`insert into cuentas_sociales (red, handle, publica_auto) values ('tiktok', '@markanacafe', false) returning id`);
+    const { rows: tt } = await c.query(`insert into cuentas_sociales (red, handle, publica_auto) values ('tiktok', '@markana_cafe', false) returning id`);
     const de = (red: string) => (red === "tiktok" ? tt[0].id : cuentas.find((r) => r.red === red).id);
     const pub = async (red: string, haceDias: number, texto: string, alcance: number | null, guardados: number | null = null) => {
       const cuando = new Date(Date.now() - haceDias * DIA);

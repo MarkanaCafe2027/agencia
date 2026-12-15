@@ -27,7 +27,7 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, id_cuenta, publica_auto) values
-       ('instagram', '@markanacafe', '178', true), ('facebook', 'Markana Café', '100', true), ('tiktok', '@markanacafe', null, false)
+       ('instagram', '@markana_cafe', '178', true), ('facebook', 'Markana Café', '100', true), ('tiktok', '@markana_cafe', null, false)
      returning id, red`,
   );
   ig = rows.find((r) => r.red === 'instagram').id;
@@ -146,7 +146,7 @@ describe('HU-27 · markana-metricas', () => {
 
   it('las publicadas a mano se registran sin métricas automáticas y sin pisar nada', async () => {
     const manual = await publicada(tiktok);
-    await admin.query(`update piezas set enlace = 'https://www.tiktok.com/@markanacafe/video/1' where id = $1`, [manual]);
+    await admin.query(`update piezas set enlace = 'https://www.tiktok.com/@markana_cafe/video/1' where id = $1`, [manual]);
     const sinEnlace = await publicada(ig); // Instagram pasado a paquete y publicado a mano
     const meta = new MetaGrabada(metaNormal);
     const r = await recogerMetricas(d(), meta.opciones());

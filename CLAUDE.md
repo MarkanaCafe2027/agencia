@@ -57,7 +57,7 @@ Los PDF originales están junto a cada `.md` en `docs/`. Si el texto de un `.md`
 
 **Colores y letras:** solo los de `tokens.json`. Títulos en Fredoka (en mayúsculas); textos en DM Sans.
 
-**Redes:** Instagram es `@markanacafe`. Facebook es para familias y eventos sociales. LinkedIn es para empresas: es nueva y va como paquete manual, en 1200x1200 y 1200x627. `cuentas_sociales.red` admite `linkedin`.
+**Redes:** Instagram es `@markana_cafe` (por ahora; D138). Facebook es para familias y eventos sociales. LinkedIn es para empresas: es nueva y va como paquete manual, en 1200x1200 y 1200x627. `cuentas_sociales.red` admite `linkedin`.
 
 **Revisión final del Director:** las 6 preguntas «Antes de publicar» de `markana_marca/LEEME.md` (logo, color, letras, foto, texto y contraste).
 

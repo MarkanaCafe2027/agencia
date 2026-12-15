@@ -109,6 +109,9 @@ describe('marca Markana desde el libro de marca', () => {
     expect(marca.figma_node_id).toBe('147:632');
     expect(marca.colores).toEqual(tokens.colores);
     expect(marca.tipografias).toEqual(tokens.tipografia);
+    // D138: la cuenta de Instagram es la del libro de marca (008 corrige la de 003).
+    expect(marca.reglas.redes.instagram).toBe(tokens.marca.instagram);
+    expect(marca.reglas.redes.instagram).toBe('@markana_cafe');
   });
 
   it('ningún producto tiene precio todavía', async () => {

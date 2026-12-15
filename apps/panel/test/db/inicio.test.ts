@@ -60,7 +60,7 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, publica_auto) values
-       ('instagram', '@markanacafe', true), ('linkedin', 'Markana Café', false) returning id`,
+       ('instagram', '@markana_cafe', true), ('linkedin', 'Markana Café', false) returning id`,
   );
   [ig, linkedin] = rows.map((r) => r.id);
 });
@@ -111,7 +111,7 @@ describe('Inicio (HU-03)', () => {
     expect(d.hay_plan).toBe(true);
     expect(d.por_revisar).toBe(3);
     expect(d.proximas.map((p) => [p.programada_para, p.red, p.handle])).toEqual([
-      ['2026-12-16T14:00:00.000Z', 'instagram', '@markanacafe'],
+      ['2026-12-16T14:00:00.000Z', 'instagram', '@markana_cafe'],
       ['2026-12-18T23:00:00.000Z', 'linkedin', 'Markana Café'],
     ]);
   });

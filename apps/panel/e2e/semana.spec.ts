@@ -97,7 +97,7 @@ test("HU-08 CA1 y CA4: aprobar desde el panel lateral y volver a borrador", asyn
     const caja = await lateral.boundingBox();
     expect(caja!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1); // pantalla completa
   }
-  await expect(lateral.getByTestId("cuenta-destino")).toHaveText("Instagram · @markanacafe");
+  await expect(lateral.getByTestId("cuenta-destino")).toHaveText("Instagram · @markana_cafe");
   await lateral.getByRole("button", { name: "Aprobar" }).click();
   await expect(lateral.getByTestId("estado-pieza")).toHaveText("Aprobada");
   await expect(lateral.getByTestId("historial")).toContainText("Aprobada");

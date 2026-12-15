@@ -72,7 +72,7 @@ const guardar = (ruta: string, bytes: string | Buffer, tipo: string) => almacen.
 
 async function nuevaPieza(extra: { modo_fuente?: string; estado?: string; guion?: unknown; archivo?: string } = {}) {
   const { rows: c } = await adminM.query(`select id from cuentas_sociales where red = 'instagram' limit 1`);
-  const cuenta = c[0]?.id ?? (await adminM.query(`insert into cuentas_sociales (red, handle) values ('instagram', '@markanacafe') returning id`)).rows[0].id;
+  const cuenta = c[0]?.id ?? (await adminM.query(`insert into cuentas_sociales (red, handle) values ('instagram', '@markana_cafe') returning id`)).rows[0].id;
   const { rows } = await adminM.query(
     `insert into piezas (cuenta_social_id, formato, idea, texto, programada_para, modo_fuente, estado, guion_video, archivo, etiqueta_ia)
      values ($1, 'reel', 'Frappés para tu evento', 'Reserva tu fecha.', now() + interval '2 days', $2, $3, $4, $5, $6) returning id`,

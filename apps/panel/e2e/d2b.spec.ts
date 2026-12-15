@@ -16,7 +16,7 @@ test.beforeEach(async ({ context }) => {
   [google, tiktok] = await conAdmin(async (c) => {
     const { rows: cuentas } = await c.query(
       `insert into cuentas_sociales (red, handle, publica_auto) values
-         ('google_business', 'Markana Café', false), ('tiktok', '@markanacafe', false) returning id, red`,
+         ('google_business', 'Markana Café', false), ('tiktok', '@markana_cafe', false) returning id, red`,
     );
     const de = (red: string) => cuentas.find((r) => r.red === red).id;
     const ins = (cuenta: string, cuando: Date, archivo: string | null, formato = "post") =>
@@ -76,15 +76,15 @@ test("CA3 y CA4: Ya lo publiqué pide https:// y luego la pasa a publicada", asy
   await p.getByRole("button", { name: "Ya lo publiqué" }).click();
   const campo = p.getByLabel("Enlace de la publicación (opcional)");
   // El navegador acepta http:// en un campo url: lo rechaza la API.
-  await campo.fill("http://www.tiktok.com/@markanacafe/video/1");
+  await campo.fill("http://www.tiktok.com/@markana_cafe/video/1");
   await p.getByRole("button", { name: "Marcar como publicada" }).click();
   await expect(p.getByRole("alert")).toContainText("https://");
-  await campo.fill("https://www.tiktok.com/@markanacafe/video/1");
+  await campo.fill("https://www.tiktok.com/@markana_cafe/video/1");
   await p.getByRole("button", { name: "Marcar como publicada" }).click();
   await expect(page.locator(`[data-id="${tiktok}"]`)).toHaveCount(0);
   await expect(page.getByTestId("paquete")).toHaveCount(1);
   const fila = await conAdmin(async (c) => (await c.query("select estado, enlace from piezas where id = $1", [tiktok])).rows[0]);
-  expect(fila).toEqual({ estado: "publicada", enlace: "https://www.tiktok.com/@markanacafe/video/1" });
+  expect(fila).toEqual({ estado: "publicada", enlace: "https://www.tiktok.com/@markana_cafe/video/1" });
 });
 
 test("sin paquetes lo dice, y la pieza manual enlaza a Publicar", async ({ page }) => {

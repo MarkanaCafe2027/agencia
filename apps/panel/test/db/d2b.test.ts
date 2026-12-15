@@ -84,8 +84,8 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, publica_auto) values
-       ('instagram', '@markanacafe', true), ('facebook', 'Markana Café', true),
-       ('google_business', 'Markana Café', false), ('tiktok', '@markanacafe', false)
+       ('instagram', '@markana_cafe', true), ('facebook', 'Markana Café', true),
+       ('google_business', 'Markana Café', false), ('tiktok', '@markana_cafe', false)
      returning id, red`,
   );
   for (const r of rows) cuenta[r.red] = r.id;
@@ -208,15 +208,15 @@ describe('HU-25 · Paquetes para publicar a mano', () => {
   it('CA3: Ya lo publiqué con un enlace válido la pasa a publicada y guarda el enlace', async () => {
     const id = await pieza('tiktok', '2026-12-14T11:00:00Z');
     const r = await rutaAccion.POST(
-      new Request('http://panel/x', { method: 'POST', body: JSON.stringify({ enlace: 'https://www.tiktok.com/@markanacafe/video/123' }) }),
+      new Request('http://panel/x', { method: 'POST', body: JSON.stringify({ enlace: 'https://www.tiktok.com/@markana_cafe/video/123' }) }),
       { params: Promise.resolve({ marca: 'markana', id, accion: 'publicada-manual' }) },
     );
     expect(r.status).toBe(200);
-    expect(await r.json()).toMatchObject({ estado: 'publicada', enlace: 'https://www.tiktok.com/@markanacafe/video/123' });
+    expect(await r.json()).toMatchObject({ estado: 'publicada', enlace: 'https://www.tiktok.com/@markana_cafe/video/123' });
     const { rows } = await admin.query('select publicada_en from piezas where id = $1', [id]);
     expect(rows[0].publicada_en).not.toBeNull();
     const ap = await admin.query('select accion, comentario from aprobaciones where pieza_id = $1', [id]);
-    expect(ap.rows).toEqual([{ accion: 'publicada_manual', comentario: 'https://www.tiktok.com/@markanacafe/video/123' }]);
+    expect(ap.rows).toEqual([{ accion: 'publicada_manual', comentario: 'https://www.tiktok.com/@markana_cafe/video/123' }]);
     // Ya no sale en Publicar y no se puede marcar dos veces.
     expect(await Q.listarPaquetes(panel(), 'markana', rango, AHORA)).toEqual([]);
     await expect(P.publicadaManual(panel(), id, {}, AHORA)).rejects.toMatchObject({ estado: 409, codigo: 'ESTADO_INVALIDO' });

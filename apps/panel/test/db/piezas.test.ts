@@ -66,8 +66,8 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, publica_auto) values
-       ('instagram', '@markanacafe', true), ('facebook', 'Markana Café', true),
-       ('google_business', 'Markana Café', false), ('tiktok', '@markanacafe', true)
+       ('instagram', '@markana_cafe', true), ('facebook', 'Markana Café', true),
+       ('google_business', 'Markana Café', false), ('tiktok', '@markana_cafe', true)
      returning id, red`,
   );
   ig = rows.find((r) => r.red === 'instagram').id;

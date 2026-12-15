@@ -25,7 +25,7 @@ export async function limpiar(): Promise<string> {
     await c.query("truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade");
     const { rows } = await c.query(
       `insert into cuentas_sociales (red, handle, publica_auto) values
-         ('instagram', '@markanacafe', true), ('facebook', 'Markana Café', true) returning id, red`,
+         ('instagram', '@markana_cafe', true), ('facebook', 'Markana Café', true) returning id, red`,
     );
     return rows.find((r) => r.red === "instagram").id;
   });

@@ -59,7 +59,7 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, publica_auto) values
-       ('instagram', '@markanacafe', true), ('facebook', 'Markana Café', true), ('tiktok', '@markanacafe', false)
+       ('instagram', '@markana_cafe', true), ('facebook', 'Markana Café', true), ('tiktok', '@markana_cafe', false)
      returning id, red`,
   );
   for (const r of rows) cuenta[r.red] = r.id;

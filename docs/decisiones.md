@@ -49,6 +49,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `006_audio.sql`), `docker compose build worker-markana` y un plan con `MEDIOS_MODO=simulado`: el reel sale con voces de espeak-ng, música, subtítulos y cierre | E3a | Tú |
 | Escuchar las voces de Gemini-TTS en `es-US` y elegir las 3 del catálogo (`VOZ_1` a `VOZ_3`) cuando Text-to-Speech esté activo (11.3) | E3a (D127) | Tú + Code |
 | `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana`. Luego, con `MEDIOS_MODO=simulado` y la voz encendida en Ajustes › Medios: escuchar una muestra en Ajustes › Voces, abrir un reel y probar Otra voz | E3b | Tú |
+| `npm run db:reset:local` (nuevo `008_cuenta_instagram_markana.sql`) y revisar en Ajustes que la cuenta de Instagram diga `@markana_cafe` | D138 | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -56,7 +57,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 ### B0 · Repositorio
 
 - **D01. Las imágenes del libro de marca no van en Git.** `markana_marca/logos/`, `referencias/` y `patrones/` están en `.gitignore` y se suben al bucket con un script. En Git quedan `tokens.json`, `LEEME.md` y `referencias_marca.sql`. Las imágenes siguen en el historial del commit `74e252f`, que no se reescribió.
-- **D02. La cuenta de Instagram es `@markanacafe`.** El Paso 7.1 del plan dice `@markana.cafe`; manda `CLAUDE.md` y `tokens.json`.
+- **D02. La cuenta de Instagram es `@markanacafe`.** El Paso 7.1 del plan dice `@markana.cafe`; manda `CLAUDE.md` y `tokens.json`. **Reemplazada por D138:** ahora es `@markana_cafe`.
 
 ### B1 · Estructura y Node
 
@@ -390,3 +391,10 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Detalle de pieza:** el bloque «Guion» con el JSON sigue debajo, para revisar todo. La sección nueva se llama «Voces y música».
   - **Números:** la duración y los LUFS van con punto decimal, como se usa en Perú (`es-PE`).
   - **Pruebas:** 168 de unidad, 230 de base y 110 de Playwright (a 1440 y 390 px), todas en verde, y 0 vulnerabilidades. La prueba de `skills:cargar` reinicia la base entera y, con 7 scripts, pasaba de los 5 s por defecto: ahora tiene 30 s.
+
+### Cambios del dueño
+
+- **D138. La cuenta de Instagram es `@markana_cafe` (por ahora).** El dueño lo confirmó el 15 de diciembre; reemplaza a D02.
+  - **Dónde cambió:** `CLAUDE.md`, `markana_marca/tokens.json` y su copia en `packages/estilo/src/tokens.json`, y los datos de prueba.
+  - **Base:** `003` ya está en `main`, así que el cambio va en `008_cuenta_instagram_markana.sql`, como en D134. Cambia `marca.reglas.redes.instagram` y la fila de Instagram de `cuentas_sociales` que tenga la cuenta vieja. Una prueba compara la base con `tokens.json`.
+  - **Sin cambio:** el hashtag `#MarkanaCafe` y la web `markanacafe.pe` siguen igual.

@@ -24,7 +24,7 @@ beforeEach(async () => {
   await admin.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos, cuentas_sociales cascade');
   const { rows } = await admin.query(
     `insert into cuentas_sociales (red, handle, id_cuenta, publica_auto) values
-       ('instagram', '@markanacafe', $1, true), ('facebook', 'Markana Café', $2, true), ('tiktok', '@markanacafe', null, false)
+       ('instagram', '@markana_cafe', $1, true), ('facebook', 'Markana Café', $2, true), ('tiktok', '@markana_cafe', null, false)
      returning id, red`,
     [IG, PAGINA],
   );
@@ -253,7 +253,7 @@ describe('HU-24 · publicación automática', () => {
     expect(r.publicadas).toEqual([id]);
     expect(meta.rutas()[0]).toBe(`POST /${IG}/media`);
     expect(env.idCuenta!('facebook')).toBe(PAGINA);
-    expect(() => opcionesDesdeEntorno({ IG_USER_ID: '@markanacafe' })).toThrow('IG_USER_ID debe ser el número');
+    expect(() => opcionesDesdeEntorno({ IG_USER_ID: '@markana_cafe' })).toThrow('IG_USER_ID debe ser el número');
     expect(opcionesDesdeEntorno({}).idCuenta!('instagram')).toBeUndefined();
   });
 
