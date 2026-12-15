@@ -34,6 +34,30 @@ export function comprobarModoMedios(env: NodeJS.ProcessEnv = process.env): void 
   }
 }
 
+/**
+ * Qué tipos de medio están encendidos (HU-29). En modo simulado, todos: en local se prueba todo
+ * sin costo. Sin la tabla medios_config (antes del Paso 8), ninguno.
+ */
+export async function mediosEncendidos(deps: Pick<Dependencias, 'db'>, opciones: OpcionesMedios): Promise<Record<TipoMedio, boolean>> {
+  if (opciones.modo === 'simulado') return { imagen: true, video: true };
+  const { rows } = await deps.db.query(
+    `select tipo, habilitado from medios_config`,
+  ).catch(() => ({ rows: [] as { tipo: string; habilitado: boolean }[] }));
+  const de = (t: TipoMedio) => rows.some((r) => r.tipo === t && r.habilitado === true);
+  return { imagen: de('imagen'), video: de('video') };
+}
+
+/** Las combinaciones que necesitan video (HU-29 CA3: con el video apagado no se proponen). */
+export const COMBINACIONES_VIDEO = ['texto_video', 'solo_video'];
+
+/** Texto del marcador {{medios}} para el Director. */
+export function textoMedios(e: Record<TipoMedio, boolean>): string {
+  return [
+    `- imagen: ${e.imagen ? 'encendida' : 'apagada (las piezas con imagen van con foto_tal_cual)'}`,
+    `- video: ${e.video ? 'encendido' : 'apagado (no propongas texto_video ni solo_video)'}`,
+  ].join('\n');
+}
+
 export interface Proveedor {
   id: string;
   clave: string;

@@ -17,6 +17,7 @@ export const MARCADORES = {
   max_exclamaciones: 'reglas_estilo',
   frases_prohibidas: 'reglas_estilo',
   referencias_marca: 'referencias_marca (ID y descripción)',
+  medios: 'medios_config: qué tipos de medio están encendidos (HU-29)',
   voces: 'voces (clave, descripción y estilo)',
   reporte_analista: 'último reporte del Analista',
   semana: 'fechas de la semana',

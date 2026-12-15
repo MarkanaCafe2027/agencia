@@ -1,22 +1,47 @@
 // Ajustes queda fuera del grupo (activa): se abre aunque la marca esté apagada (HU-34).
-// Por ahora: Agentes y modelos (HU-28). Marca, medios, voces, estilo y redes llegan en sus bloques.
+// Medios (HU-29), Estilo (HU-30) y Agentes y modelos (HU-28). La ficha de la marca, las voces
+// y las redes llegan en sus bloques.
 
 import { notFound } from "next/navigation";
 import { AgentesYModelos } from "@/components/ajustes/agentes";
+import { EstiloMarca } from "@/components/ajustes/estilo";
+import { Medios } from "@/components/ajustes/medios";
 import { listarAgentes } from "@/lib/agentes";
 import { db } from "@/lib/db";
+import { leerEstilo } from "@/lib/estilo";
 import { esMarca } from "@/lib/marcas";
+import { listarMedios } from "@/lib/medios";
+
+const SECCIONES = [
+  { id: "medios", nombre: "Medios" },
+  { id: "estilo", nombre: "Estilo" },
+  { id: "agentes", nombre: "Agentes y modelos" },
+];
 
 export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">) {
   const { marca } = await params;
   if (!esMarca(marca)) notFound();
-  const { agentes, modelos } = await listarAgentes(db(marca));
+  const pool = db(marca);
+  const [{ agentes, modelos }, medios, estilo] = await Promise.all([listarAgentes(pool), listarMedios(pool), leerEstilo(pool)]);
 
   return (
     <div data-testid="ajustes">
       <h1 className="text-3xl">Ajustes</h1>
-      <p className="mt-1 text-sm text-gris">La ficha de la marca, los medios, las voces, el estilo y las redes se suman en los próximos bloques.</p>
-      <div className="mt-6">
+      <p className="mt-1 text-sm text-gris">La ficha de la marca, las voces y las redes se suman en los próximos bloques.</p>
+      <nav aria-label="Secciones de Ajustes" className="mt-4 flex flex-wrap gap-2">
+        {SECCIONES.map((s) => (
+          <a key={s.id} href={`#${s.id}`} className="rounded-full border-2 border-negro px-3 py-1 text-sm">
+            {s.nombre}
+          </a>
+        ))}
+      </nav>
+      <div id="medios" className="mt-8 scroll-mt-4">
+        <Medios marca={marca} medios={medios} />
+      </div>
+      <div id="estilo" className="mt-10 scroll-mt-4">
+        <EstiloMarca marca={marca} inicial={estilo} />
+      </div>
+      <div id="agentes" className="mt-10 scroll-mt-4">
         <AgentesYModelos marca={marca} agentes={agentes} modelos={modelos} />
       </div>
     </div>

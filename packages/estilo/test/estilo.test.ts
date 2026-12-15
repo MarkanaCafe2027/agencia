@@ -60,6 +60,14 @@ describe('reglas y hashtags compartidos con el panel', () => {
         { tipo: 'frase_prohibida', valor: 'oferta' },
       ]),
     ).toEqual({ maxEmojis: 3, maxHashtags: 3, maxExclamaciones: 1, frasesProhibidas: ['oferta'] });
+    // Las inactivas no cuentan (HU-30).
+    expect(
+      reglasDesdeFilas([
+        { tipo: 'max_emojis', valor: '4', activa: false },
+        { tipo: 'max_emojis', valor: '1', activa: true },
+        { tipo: 'frase_prohibida', valor: 'vieja', activa: false },
+      ]),
+    ).toEqual({ maxEmojis: 1, maxHashtags: 3, maxExclamaciones: 1, frasesProhibidas: [] });
   });
 
   it('separa y une los hashtags del final del texto', () => {

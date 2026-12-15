@@ -28,6 +28,7 @@ beforeEach(async () => {
   await admin.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
                        proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' else 'vertex_veo' end)`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
+  await admin.query(`delete from reglas_estilo where valor = 'cafecito rico'`);
   await admin.query(`update proveedores_medios set modelo = 'MODELO_FLUX', costo_unidad_usd = 0.014 where clave = 'flux'`);
   await admin.query(`update proveedores_medios set modelo = 'MODELO_KLING_VIDEO', costo_unidad_usd = 0.112 where clave = 'kling_video'`);
 });
@@ -315,5 +316,52 @@ describe('referencias', () => {
     await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen, medios: { modo: 'real', generadores: { flux } } }, [p], 'Markana Café');
     expect(flux.pedidos[0].referencia?.ruta).toBe('subidas/2026/12/foto.jpg');
     expect((await filas(`select foto_base from piezas where id = $1`, [p.id]))[0].foto_base).toBe(foto.id);
+  });
+});
+
+describe('HU-29 CA3 y HU-30 CA2: el plan sigue lo que dice Ajustes', () => {
+  const videoPieza = (n: number) =>
+    pieza(n, {
+      combinacion: 'texto_video', formato: 'reel', idea: `Video ${n}`,
+      arte: { formato: '9:16', prompts: [{ prompt: 'Cold brew poured over ice' }] }, guion: { escenas: [{ segundos: 2 }] },
+    });
+
+  it('con el video apagado, el Director lo sabe y ninguna pieza de video entra al plan', async () => {
+    const piezas = [videoPieza(0), pieza(1), videoPieza(2), pieza(3), pieza(4), pieza(5)];
+    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
+    expect(r).toMatchObject({ estado: 'ok', piezas: 4 });
+    expect(r.estado === 'ok' && r.descartadas).toEqual([
+      '«Video 0»: el video está apagado en Ajustes › Medios',
+      '«Video 2»: el video está apagado en Ajustes › Medios',
+    ]);
+    expect(await filas(`select count(*)::int as n from piezas where formato = 'reel'`)).toEqual([{ n: 0 }]);
+    const director = JSON.stringify(ia.llamadasDe('director')[0]);
+    expect(director).toContain('video: apagado (no propongas texto_video ni solo_video)');
+    expect(director).toContain('imagen: apagada');
+  });
+
+  it('con el video encendido (o en modo simulado) las piezas de video sí entran', async () => {
+    await admin.query(`update medios_config set habilitado = true where tipo = 'video'`);
+    const piezas = [videoPieza(0), pieza(1), pieza(2), pieza(3), pieza(4)];
+    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real', generadores: { vertex_veo: generadorFalso(0) } } });
+    expect(r).toMatchObject({ estado: 'ok', piezas: 5 });
+    expect(JSON.stringify(ia.llamadasDe('director')[0])).toContain('video: encendido');
+  });
+
+  it('HU-30 CA2: una frase prohibida nueva llega al Director y el revisor la detecta', async () => {
+    await admin.query(`insert into reglas_estilo (tipo, valor) values ('frase_prohibida', 'cafecito rico')`);
+    const piezas = [pieza(0, { texto: 'Un cafecito rico para tu evento. Reserva tu fecha.', idea: 'con la frase' }), pieza(1), pieza(2), pieza(3), pieza(4), pieza(5)];
+    const ia = new IAGrabada({
+      director: directorNormal(plan(piezas)),
+      ...RESPUESTAS_EQUIPO,
+      copywriter: [RESPUESTAS_EQUIPO.copywriter[0], JSON.stringify({ texto: 'Otro cafecito rico.', hashtags: [] })],
+    });
+    const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
+    expect(JSON.stringify(ia.llamadasDe('director')[0])).toContain('«cafecito rico»');
+    expect(r).toMatchObject({ estado: 'ok', piezas: 5 });
+    expect(r.estado === 'ok' && r.descartadas[0]).toMatch(/con la frase.*cafecito rico/);
+    expect(JSON.stringify(ia.llamadasDe('copywriter')[1])).toContain('cafecito rico');
   });
 });

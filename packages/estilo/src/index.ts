@@ -104,7 +104,9 @@ export function revisarTexto(texto: string, hashtags: string[], reglas: ReglasEs
  * Reglas a partir de las filas de reglas_estilo ({ tipo, valor }). Sin filas, los valores
  * iniciales. La usan el worker y el panel, para que revisen con las mismas reglas.
  */
-export function reglasDesdeFilas(filas: { tipo?: unknown; valor?: unknown }[]): ReglasEstilo {
+export function reglasDesdeFilas(todas: { tipo?: unknown; valor?: unknown; activa?: unknown }[]): ReglasEstilo {
+  // Una regla con activa = false no cuenta (HU-30).
+  const filas = todas.filter((f) => f.activa !== false);
   if (!filas.length) return REGLAS_INICIALES;
   const numero = (tipo: string, porDefecto: number) => {
     const f = filas.find((x) => x.tipo === tipo);

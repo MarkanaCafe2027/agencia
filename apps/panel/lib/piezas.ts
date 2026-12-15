@@ -309,6 +309,9 @@ export async function aprobar(db: pg.Pool, id: string, cuerpo: { programada_para
   await enTransaccion(db, async (c) => {
     const p = await bloquear(c, id);
     exigirTransicion(p, "aprobar");
+    // HU-30 CA3: se revisa con las reglas vigentes al momento de aprobar (pudieron cambiar en Ajustes).
+    const fallos = fallosDe(p.texto, await reglasEstilo(c));
+    if (fallos.length) throw new ErrorApi(400, "ESTILO", `Antes de aprobar, corrige el texto: ${fallos.join(" ")}`);
     let hora = p.programada_para;
     if (cuerpo.programada_para !== undefined) hora = horaFutura(cuerpo.programada_para, ahora);
     else if (!hora || hora.getTime() <= ahora.getTime()) {

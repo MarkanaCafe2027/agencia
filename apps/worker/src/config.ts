@@ -5,6 +5,7 @@
 import type { Pool } from 'pg';
 import { reglasDesdeFilas, type ReglasEstilo } from '@agencia/estilo';
 import { MARCADORES, marcadoresEn, type Marcador } from './marcadores.js';
+import { mediosEncendidos, opcionesMediosDesdeEntorno, textoMedios } from './medios/index.js';
 import type { ConfigAgente, Dependencias, ModeloIA } from './tipos.js';
 
 export type ValoresMarcadores = Record<Marcador, string>;
@@ -121,6 +122,7 @@ export async function cargarValores(deps: Dependencias): Promise<{ valores: Valo
     max_exclamaciones: String(reglas.maxExclamaciones),
     frases_prohibidas: reglas.frasesProhibidas.map((f) => `«${f}»`).join(', ') || '(ninguna)',
     referencias_marca: lista(await filasDe(db, 'referencias_marca', 500), ['id', 'nombre', 'categoria', 'origen']),
+    medios: textoMedios(await mediosEncendidos(deps, deps.medios ?? opcionesMediosDesdeEntorno())),
     voces: lista(await filasDe(db, 'voces'), ['clave', 'descripcion', 'estilo']),
     reporte_analista: reportes[0]?.salida ?? '(sin reporte todavía)',
     semana: `del ${hoy} al ${sumarDias(hoy, 6)}`,

@@ -7,6 +7,7 @@ import { cargarAgentes, cargarValores, fechaLima } from './config.js';
 import { llamarAgente } from './especialista.js';
 import { extraerJson } from './json.js';
 import { ErrorPlan, correrDirector } from './orquestador.js';
+import { COMBINACIONES_VIDEO, mediosEncendidos, opcionesMediosDesdeEntorno } from './medios/index.js';
 import { generarMediosDePiezas, soloUuids } from './medios/piezas.js';
 import { esquemaCopy, fallosDeEstilo, type Pieza } from './piezas.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
@@ -176,9 +177,15 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
 
     const listas: Pieza[] = [];
     const descartadas: string[] = [];
+    const encendidos = await mediosEncendidos(deps, deps.medios ?? opcionesMediosDesdeEntorno());
     for (const pieza of plan.piezas) {
       if (!cuentas.has(pieza.red)) {
         descartadas.push(`«${pieza.idea}»: la red ${pieza.red} no tiene cuenta activa`);
+        continue;
+      }
+      // HU-29 CA3: con el video apagado, ninguna pieza de video entra al plan.
+      if (!encendidos.video && COMBINACIONES_VIDEO.includes(pieza.combinacion)) {
+        descartadas.push(`«${pieza.idea}»: el video está apagado en Ajustes › Medios`);
         continue;
       }
       const corregida = await corregirEstilo(deps, ejecucionId, agentes.get('copywriter'), pieza, reglas);

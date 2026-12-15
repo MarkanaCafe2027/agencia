@@ -24,7 +24,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | `256767f` |
 | E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | `f435361` |
 | E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | `2c1c9a6` |
-| E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | (pendiente) |
+| E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | `ba47607` |
+| E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -39,6 +40,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Comparar las 7 muestras de `.local/muestras/` con el libro de marca (`npm run plantillas:muestras`) | E1b | Tú |
 | `docker compose build worker-markana` (ahora instala FFmpeg y espeak-ng) y probar un plan con `MEDIOS_MODO=simulado` | E2a | Tú |
 | Crear las cuentas de Google Cloud (11.1 y 11.2) y, si quieres comparar, de Black Forest Labs, FAL y Runway (13.8). No antes: los créditos de Google vencen a los 90 días | E2b | Tú |
+| `npm run skills:cargar` para cargar la nueva versión del skill del Director (marcador `{{medios}}`) | E2c | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -251,3 +253,31 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Falta de configuración:** sin clave o con el modelo de ejemplo (`MODELO_FLUX`, …), el adaptador no se crea. El generador pasa directo al respaldo, sin gastar intentos ni dejar filas en `medios_generados`. Antes decía «todavía no está conectado».
 - **D112. Arreglo aparte:** el `typecheck` del panel fallaba en `test/db/d2b.test.ts` (desde D2b) por el tipo de `params`. Se corrigió el ayudante de la prueba; no cambia nada del panel.
 - **D113. `.env.example`** suma `VERTEX_REGION`, `GOOGLE_CLOUD_PROJECT`, `MARKANA_FLUX_KEY`, `MARKANA_FAL_KEY` y `MARKANA_RUNWAY_KEY`, sin valores. En local no se usan: `MEDIOS_MODO=simulado` sigue mandando.
+
+### E2c · Ajustes › Medios y Ajustes › Estilo (HU-29 y HU-30)
+
+- **D114. Ajustes › Medios** (`lib/medios.ts`, `components/ajustes/medios.tsx`):
+  - **Tarjetas:** hay una por fila de `medios_config`. Hoy son imagen y video. Voz y música aparecen solas cuando E3 agregue sus filas con `006_audio.sql`.
+  - **Contenido de cada tarjeta:** proveedor, interruptor, límite mensual, gasto del mes con su barra y costo por unidad, como pide la historia. Se suma el selector de respaldo, que ya existe en la tabla.
+  - **Proveedores que se ofrecen:** el simulado no aparece en la lista. Solo corre en local con `MEDIOS_MODO=simulado`, y la pantalla lo dice.
+  - **Proveedor sin configurar:** si todavía tiene el modelo de ejemplo o no tiene costo, la tarjeta dice «Antes de encenderlo: falta…». No se bloquea: si se enciende así, el worker deja la alerta en la pieza (D111).
+  - **Barra de gasto:** usa el verde de la marca. Desde el 80 % pasa a ámbar con «Cerca del límite» y desde el 100 % a rojo con «Límite alcanzado». El color nunca va solo (D47).
+  - **Límite:** va de US$0 a US$1,000. Un número negativo responde 400 (CA4).
+- **D115. `PATCH /api/{marca}/medios/{tipo}`** acepta `{ proveedor, respaldo, activo, limite_usd }`, en una transacción.
+  - **Cambio de proveedor:** usa `usar_proveedor`, como pide la historia. Se le pasa el estado actual del interruptor, porque la función, por defecto, lo encendería. Si el respaldo queda igual al principal, se quita.
+  - **Errores:** `PROVEEDOR_INVALIDO` (de otro tipo, inactivo o el simulado), `RESPALDO_IGUAL`, `TIPO_NO_EXISTE` (404) y `DATOS_INVALIDOS`. Responden con el formato común.
+  - **Marcas separadas:** cada marca cambia solo su base.
+- **D116. HU-29 CA3, video apagado:**
+  - **Director:** el skill recibe el marcador nuevo `{{medios}}` («imagen: encendida · video: apagado (no propongas texto_video ni solo_video)») y una línea en «Cómo trabajas».
+  - **Respaldo en el código:** si igual llega una pieza de video con el video apagado, el plan la descarta con el motivo «el video está apagado en Ajustes › Medios» y avisa, como con una red inactiva.
+  - **Imagen apagada:** el Director propone `foto_tal_cual`. El código no la cambia: sigue guardando los prompts (D103).
+  - **Qué cuenta como encendido:** el interruptor de `medios_config`. En modo simulado todo cuenta como encendido, para probar en local.
+  - **Skill del Director:** cambió `skills/director/SKILL.md`, no `docs/skills_agentes.md`. Se carga con `npm run skills:cargar`.
+- **D117. Ajustes › Estilo** (`lib/estilo.ts`, `components/ajustes/estilo.tsx`):
+  - **Guardar:** `PUT /api/{marca}/estilo` reemplaza todas las reglas de una vez, en una transacción.
+  - **Rangos:** emojis de 0 a 5, hashtags de 0 a 10 y exclamaciones de 0 a 3, en enteros. Cada frase tiene de 2 a 80 caracteres, y hay como máximo 100 frases.
+  - **Frases repetidas:** se quitan sin mirar mayúsculas ni tildes («Sumérgete» y «sumergete» cuentan como una).
+  - **Probar:** `POST /api/{marca}/estilo/probar` responde `{ ok, problemas }` con los mismos mensajes de `packages/estilo`. Acepta `reglas` opcionales, para probar antes de guardar.
+  - **Pantalla:** revisa en vivo, en el navegador, con la misma función y los valores todavía sin guardar, y avisa cuando son esos.
+  - **Reglas inactivas:** `reglasDesdeFilas` ignora las filas con `activa = false`, igual en el worker y en el panel.
+- **D118. HU-30 CA3, aprobar revisa el estilo:** aprobar una pieza suelta ahora revisa su texto con las reglas vigentes. Antes solo lo hacían «Aprobar todo» y la edición. Si las reglas cambiaron y el texto ya no cumple, responde 400 `ESTILO` con «Antes de aprobar, corrige el texto: …».
