@@ -1,6 +1,7 @@
 // HU-04: TAREA=plan_semanal. Crea la ejecución, corre al Analista y al Director con su
 // equipo, revisa el estilo de cada texto y guarda las piezas en borrador.
 
+import { correrAnalista } from './analista.js';
 import { avisar } from './avisos.js';
 import { cargarAgentes, cargarValores, fechaLima } from './config.js';
 import { llamarAgente } from './especialista.js';
@@ -65,19 +66,6 @@ async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
   } finally {
     cliente.release();
   }
-}
-
-async function correrAnalista(deps: Dependencias, ejecucionId: string, agentes: Map<string, ConfigAgente>) {
-  const analista = agentes.get('analista');
-  if (!analista) return;
-  const { rows } = await deps.db.query(
-    `select m.*, p.formato, p.idea, p.publicada_en from metricas m join piezas p on p.id = m.pieza_id
-     where m.fecha >= (now() at time zone 'America/Lima')::date - 7 order by m.fecha`,
-  );
-  if (!rows.length) return;
-  await llamarAgente(deps, ejecucionId, analista, [
-    { rol: 'user', contenido: `Métricas de la semana pasada (JSON):\n${JSON.stringify(rows)}` },
-  ]);
 }
 
 /** Devuelve al Copywriter un texto que no cumple las reglas, hasta 2 veces. null si sigue fallando. */
@@ -168,7 +156,7 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     nombreMarca = valores.marca;
     let agentes = await cargarAgentes(deps.db, valores);
 
-    await correrAnalista(deps, ejecucionId, agentes);
+    await correrAnalista(deps, ejecucionId, agentes.get('analista'));
     // El reporte del Analista recién hecho entra a {{reporte_analista}}.
     const recargado = await cargarValores(deps);
     agentes = await cargarAgentes(deps.db, recargado.valores);

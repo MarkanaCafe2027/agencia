@@ -153,7 +153,7 @@ describe('servidor local', () => {
       const r = await fetch(`${url}/lanzar`, { method: 'POST', body: JSON.stringify({ tarea: 'metricas' }) });
       expect(r.status).toBe(202);
       expect(await r.json()).toEqual({ aceptada: true, tarea: 'metricas' });
-      // metricas llega en el Paso 7: termina con error, pero el servidor sigue vivo.
+      // Sin base de datos la tarea termina con error, pero el servidor sigue vivo.
       expect(await terminadas).toEqual({ tarea: 'metricas', ok: false });
       expect((await fetch(`${url}/salud`)).status).toBe(200);
     });

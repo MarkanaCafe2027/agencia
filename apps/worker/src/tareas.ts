@@ -1,5 +1,6 @@
-// Despacha una tarea. plan_semanal se construye en C1b y publicar en D2a; metricas llega en D2c.
+// Despacha una tarea. plan_semanal se construye en C1b, publicar en D2a y metricas en D2c.
 
+import { opcionesMetricasDesdeEntorno, recogerMetricas } from './metricas.js';
 import { planSemanal } from './plan-semanal.js';
 import { opcionesDesdeEntorno, publicar } from './publicador.js';
 import { MARCAS, TAREAS, type Dependencias, type Marca, type Tarea } from './tipos.js';
@@ -39,7 +40,9 @@ export async function ejecutarTarea(tarea: Tarea, deps: Dependencias): Promise<b
       const r = await publicar(deps, opcionesDesdeEntorno());
       return r.errores.length === 0;
     }
-    case 'metricas':
-      throw new ErrorTarea('TAREA_NO_DISPONIBLE', 'La tarea metricas se construye en D2c.');
+    case 'metricas': {
+      const r = await recogerMetricas(deps, opcionesMetricasDesdeEntorno());
+      return r.errores.length === 0;
+    }
   }
 }

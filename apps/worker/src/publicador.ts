@@ -88,7 +88,7 @@ interface PiezaParaPublicar {
   id_cuenta: string | null;
 }
 
-async function nombreMarca(deps: Dependencias): Promise<string> {
+export async function nombreMarca(deps: Dependencias): Promise<string> {
   const { rows } = await deps.db.query('select nombre from marca limit 1');
   return rows[0]?.nombre ?? deps.marca;
 }

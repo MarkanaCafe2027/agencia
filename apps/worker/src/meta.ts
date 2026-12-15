@@ -1,6 +1,7 @@
-// Cliente mínimo de la Graph API de Meta para publicar (Paso 7.2, HU-24).
+// Cliente mínimo de la Graph API de Meta para publicar (Paso 7.2, HU-24) y leer métricas (7.3, HU-27).
 // Instagram: crear el contenedor, esperar a que esté listo, publicarlo y leer su enlace.
 // Facebook: publicar en la página (foto, video o solo texto).
+// Métricas: los insights de cada publicación, acumulados desde que salió.
 // Las pruebas reemplazan `pedir` por respuestas grabadas: nunca llaman a Meta.
 
 export const VERSION_GRAPH = process.env.META_GRAPH_VERSION ?? 'v23.0';
@@ -60,6 +61,27 @@ export const ESPERA_REAL: OpcionesEspera = {
   maximoMs: 5 * 60_000,
   dormir: (ms) => new Promise((ok) => setTimeout(ok, ms)),
 };
+
+/** Métricas de una publicación, como las guarda la tabla metricas. null = la red no la da. */
+export interface MetricasMeta {
+  alcance: number | null;
+  reproducciones: number | null;
+  guardados: number | null;
+  compartidos: number | null;
+  comentarios: number | null;
+  clics: number | null;
+  mensajes: number | null;
+}
+
+/** Valor de un insight: values[0].value (lifetime) o total_value.value. */
+function valorInsight(data: unknown, nombre: string): number | null {
+  if (!Array.isArray(data)) return null;
+  const m = data.find((d) => d && (d as { name?: string }).name === nombre) as
+    | { values?: { value?: unknown }[]; total_value?: { value?: unknown } }
+    | undefined;
+  const v = m?.total_value?.value ?? m?.values?.[0]?.value;
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
 
 export class ClienteMeta {
   constructor(
@@ -131,5 +153,46 @@ export class ClienteMeta {
     }
     const id = String(r.post_id ?? r.id);
     return { idExterno: id, enlace: `https://www.facebook.com/${id}` };
+  }
+
+  /**
+   * Instagram: insights de una publicación. Las historias no tienen guardados ni comentarios
+   * (sus respuestas cuentan como comentarios); `views` solo cuenta como reproducciones en video.
+   */
+  async metricasInstagram(media: string, token: string, datos: { formato: string; video: boolean }): Promise<MetricasMeta> {
+    const historia = /historia/i.test(datos.formato);
+    const pedidas = historia ? 'reach,views,shares,replies' : 'reach,views,saved,shares,comments';
+    const r = await this.llamar('GET', `/${media}/insights`, { metric: pedidas, access_token: token });
+    const v = (n: string) => valorInsight(r.data, n);
+    return {
+      alcance: v('reach'),
+      reproducciones: datos.video ? v('views') : null,
+      guardados: historia ? null : v('saved'),
+      compartidos: v('shares'),
+      comentarios: historia ? v('replies') : v('comments'),
+      clics: null,
+      mensajes: null,
+    };
+  }
+
+  /** Facebook: alcance y clics de los insights; compartidos y comentarios de la publicación. */
+  async metricasFacebook(publicacion: string, token: string, datos: { video: boolean }): Promise<MetricasMeta> {
+    const metricas = ['post_impressions_unique', 'post_clicks', ...(datos.video ? ['post_video_views'] : [])].join(',');
+    const [insights, post] = await Promise.all([
+      this.llamar('GET', `/${publicacion}/insights`, { metric: metricas, access_token: token }),
+      this.llamar('GET', `/${publicacion}`, { fields: 'shares,comments.summary(true).limit(0)', access_token: token }),
+    ]);
+    const v = (n: string) => valorInsight(insights.data, n);
+    const compartidos = (post.shares as { count?: unknown } | undefined)?.count;
+    const comentarios = (post.comments as { summary?: { total_count?: unknown } } | undefined)?.summary?.total_count;
+    return {
+      alcance: v('post_impressions_unique'),
+      reproducciones: datos.video ? v('post_video_views') : null,
+      guardados: null,
+      compartidos: typeof compartidos === 'number' ? compartidos : 0,
+      comentarios: typeof comentarios === 'number' ? comentarios : null,
+      clics: v('post_clicks'),
+      mensajes: null,
+    };
   }
 }
