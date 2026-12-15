@@ -758,3 +758,13 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - Los trabajos leen `:latest` en cada ejecución: no hace falta volver a desplegarlos. Si el secreto de Instagram o Facebook no existía cuando corriste `10_jobs.sh`, vuelve a correr `10_jobs.sh` para que los trabajos lo reciban.
   - Pruebas en `test/infra.test.ts`: el orden borrar → crear, las claves solo por stdin, el lector único, el «no» que no toca nada y los nombres que no acepta.
 
+
+- **D152. La nube se monta con Claude for Chrome, desde la consola y su Cloud Shell** (pedido del dueño: no correr los `.sh` en su computadora). El prompt está en `docs/prompt_chrome_nube.md`.
+  - Claude for Chrome corre los mismos scripts de `infra/` dentro de Cloud Shell. No los reproduce con clics: los scripts tienen la configuración exacta y se pueden repetir sin romper nada.
+  - Solo hace con clics lo que no tiene script: el activador de Cloud Build, la alerta `trabajo-fallido` y la pantalla de consentimiento de IAP.
+  - Nunca escribe ni ve claves: se detiene en cada pedido de clave y la escribe el dueño. Tampoco borra nada ni hace nada público.
+  - Diferencias con correrlos en la computadora:
+    - `09_copiar_config.sh` no se corre, porque necesita la base local. Los distritos, fechas y temas se cargan en Ajustes del panel en la nube.
+    - `markana_marca/` se sube a Cloud Shell como zip, porque no está en Git (D01).
+    - El repositorio lo clona el dueño con su token de GitHub.
+  - Orden: 01 a 08, 99, 10, 20, 11, 12, 13, 14 y 21. `20` va antes de `11`, así el panel ya encuentra `consultora-db-panel`.
