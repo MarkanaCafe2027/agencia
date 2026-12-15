@@ -23,7 +23,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | D2c | Métricas, Resultados e informe del Analista (HU-27) | Hecho el 2026-12-15 | `ba1a3ea` |
 | E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | `256767f` |
 | E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | `f435361` |
-| E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | (pendiente) |
+| E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | `2c1c9a6` |
+| E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -37,6 +38,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `docker compose up -d gcs db` y `npm run referencias:subir` (sube logos, referencias y patrones al bucket local) | E1 | Tú |
 | Comparar las 7 muestras de `.local/muestras/` con el libro de marca (`npm run plantillas:muestras`) | E1b | Tú |
 | `docker compose build worker-markana` (ahora instala FFmpeg y espeak-ng) y probar un plan con `MEDIOS_MODO=simulado` | E2a | Tú |
+| Crear las cuentas de Google Cloud (11.1 y 11.2) y, si quieres comparar, de Black Forest Labs, FAL y Runway (13.8). No antes: los créditos de Google vencen a los 90 días | E2b | Tú |
+| Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
 
@@ -223,3 +226,28 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D104. Bucket del worker** (`apps/worker/src/almacen.ts`): en local habla con el emulador (`STORAGE_EMULATOR_HOST`) y usa el bucket `BUCKET`, o `<marca>-local`. Lo generado va en `medios/AAAA/MM/<pieza>/<medio>.<ext>`. En la nube responde «se conecta en el Paso 11», igual que el panel (D80).
 - **D105. El simulado nunca corre en la nube:** el worker se detiene con error si `MEDIOS_MODO=simulado` y además existe `K_SERVICE` (como dice el plan) o `CLOUD_RUN_JOB`. Se agrega `CLOUD_RUN_JOB` porque el worker corre como Cloud Run Job, que define esa variable y no `K_SERVICE`. La guardia corre en `index.ts` y en el servidor local. La imagen del worker instala FFmpeg y espeak-ng; no se pudo construir aquí y queda en tu lista.
 - **D106. Inicio:** el límite de medios que muestra es la suma de los límites por tipo (imagen y video), porque `medios_config` tiene una fila por tipo.
+
+### E2b · Adaptadores reales (Paso 8.2)
+
+- **D107. Sin SDK y sin cuentas:** los seis adaptadores (`vertex_imagen`, `vertex_veo`, `flux`, `kling_imagen`, `kling_video` y `runway`) hablan con la API REST de cada proveedor con `fetch`, sin el SDK de Google ni otros paquetes. Así no se suman dependencias y todos se prueban igual.
+  - **Respuestas grabadas:** están en `apps/worker/test/grabaciones/`. Cada archivo dice de dónde sale: se armaron con el formato de la documentación pública de cada servicio, porque todavía no hay cuentas. Nadie las comparó con una llamada real, así que la primera llamada de 13.7 o 13.8 puede pedir un ajuste chico en un adaptador.
+  - **Vertex:** pide el token de su cuenta de servicio al servidor de metadatos de Cloud Run y lo reutiliza hasta un minuto antes de que venza. No usa API key. La región sale de `VERTEX_REGION` (por defecto `us-central1`, porque Imagen y Veo no suelen estar en `southamerica-west1`). El proyecto sale de `GOOGLE_CLOUD_PROJECT` o, si falta, del servidor de metadatos.
+  - **Claves de FLUX, FAL y Runway:** se leen de una variable con el nombre del secreto en mayúsculas: `markana-flux-key` → `MARKANA_FLUX_KEY`. En Cloud Run se montan con `--update-secrets=MARKANA_FLUX_KEY=markana-flux-key:latest` (13.8). Cada marca lee solo las suyas.
+- **D108. Qué se manda a cada uno:**
+  - **Referencia:** va como PNG de 1536 px como mucho. Imagen la usa solo con un modelo «capability» (referencia de producto); FLUX, solo con Kontext; Kling, en imagen y video; Veo y Runway animan esa imagen. Runway siempre necesita una imagen: sin referencia falla y se pasa al respaldo.
+  - **Formato:** se pide la proporción más cercana que acepta cada uno (el 4:5 va como 3:4 en Imagen y Kling Image, como 9:16 en Veo, como 1:1 en Kling video y como 832:1104 en Runway). Después se recorta.
+  - **Prompt negativo de la marca:** Veo y Kling video lo aceptan, así que reciben la lista de `CLAUDE.md` («Imagen»): texto, logo, caras, noche, flash, sepia, vintage, marrones y fondos desordenados. Veo 3 va sin audio: la voz y la música llegan en E3.
+- **D109. Lo que sale es igual al simulado:** cada imagen se recorta al tamaño exacto del formato (1080x1350, 1080x1920 o 1080x1080) y se guarda en JPEG sin metadatos. Cada video se recorta con FFmpeg al formato, a 30 cuadros por segundo, sin audio y con los segundos pedidos.
+- **D110. Segundos cobrados y presupuesto:**
+  - **Clips por proveedor:** Kling y Runway hacen clips de 5 o 10 s. Veo 3 los hace de 4, 6 u 8 s y Veo 2, de 5 a 8 s. Se pide el menor que alcance y luego se recorta. Una escena más larga que el máximo del proveedor sale más corta.
+  - **Presupuesto:** se estima con los segundos que se cobran, no con los pedidos. Por ejemplo, 6 s de Kling cuestan 10 s.
+  - **`costo_usd`:** también guarda los segundos cobrados.
+  - **Orden:** el generador crea el adaptador antes de estimar, para conocer esos segundos.
+- **D111. Esperas y errores:**
+  - **Consulta de estado:** los videos se consultan cada 10 s (8.2), hasta 10 minutos. Las imágenes, cada 2 s, hasta 2 minutos.
+  - **Tiempo máximo:** cada pedido tiene 60 s; cada descarga, 3 minutos. Los resultados solo se bajan por https y con un tamaño máximo (30 MB por imagen y 200 MB por video). La descarga va sin la clave.
+  - **Dónde viaja la clave:** solo a los servidores del proveedor (`*.bfl.ai`, `*.fal.run`). Si el proveedor devuelve otra dirección para consultar, no se sigue.
+  - **Mensajes:** los errores salen en español. Explican 401 y 403 (clave), 402 (saldo), 429 (demasiados pedidos) y los filtros de seguridad. Si el proveedor repite la clave, el mensaje la cambia por `***`.
+  - **Falta de configuración:** sin clave o con el modelo de ejemplo (`MODELO_FLUX`, …), el adaptador no se crea. El generador pasa directo al respaldo, sin gastar intentos ni dejar filas en `medios_generados`. Antes decía «todavía no está conectado».
+- **D112. Arreglo aparte:** el `typecheck` del panel fallaba en `test/db/d2b.test.ts` (desde D2b) por el tipo de `params`. Se corrigió el ayudante de la prueba; no cambia nada del panel.
+- **D113. `.env.example`** suma `VERTEX_REGION`, `GOOGLE_CLOUD_PROJECT`, `MARKANA_FLUX_KEY`, `MARKANA_FAL_KEY` y `MARKANA_RUNWAY_KEY`, sin valores. En local no se usan: `MEDIOS_MODO=simulado` sigue mandando.

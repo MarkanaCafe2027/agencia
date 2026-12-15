@@ -10,6 +10,8 @@ import { duracion } from '../../src/medios/ffmpeg.ts';
 import type { GeneradorMedios, PedidoMedio } from '../../src/medios/index.ts';
 import { generarMediosDePiezas, type PiezaParaMedios } from '../../src/medios/piezas.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
+import { clipConAcercamiento } from '../../src/medios/ffmpeg.ts';
+import { leerGrabacion, reproducir } from '../grabadora.ts';
 import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
@@ -26,6 +28,8 @@ beforeEach(async () => {
   await admin.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
                        proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' else 'vertex_veo' end)`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
+  await admin.query(`update proveedores_medios set modelo = 'MODELO_FLUX', costo_unidad_usd = 0.014 where clave = 'flux'`);
+  await admin.query(`update proveedores_medios set modelo = 'MODELO_KLING_VIDEO', costo_unidad_usd = 0.112 where clave = 'kling_video'`);
 });
 afterAll(async () => {
   await worker.end();
@@ -210,14 +214,79 @@ describe('interruptor, presupuesto y respaldo (8.2, HU-29)', () => {
       .toEqual(['prueba_principal:error', 'prueba_principal:error', 'prueba_respaldo:ok']);
   });
 
-  it('un proveedor sin adaptador deja la pieza con alerta y avisa', async () => {
+  it('un proveedor con el modelo de ejemplo no se llama: la pieza queda con alerta y avisa', async () => {
     await admin.query(`select usar_proveedor('imagen', 'vertex_imagen')`);
     const p = await nuevaPieza();
     const [r] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen: almacenEnMemoria(), medios: { modo: 'real' } }, [p], 'Markana Café');
     expect(r.estado).toBe('error');
-    expect((await filas(`select alerta from piezas where id = $1`, [p.id]))[0].alerta).toMatch(/^No se pudo generar la imagen: .*Vertex AI Imagen.*no está conectado/);
+    expect((await filas(`select alerta from piezas where id = $1`, [p.id]))[0].alerta).toMatch(/^No se pudo generar la imagen: Falta el ID del modelo de Vertex AI Imagen/);
     expect((await filas(`select tipo, enlace from avisos`))[0]).toEqual({ tipo: 'error', enlace: `/pieza/${p.id}` });
+    expect(await filas(`select count(*)::int as n from medios_generados`)).toEqual([{ n: 0 }]);
   });
+});
+
+describe('adaptadores reales con respuestas grabadas (E2b)', () => {
+  const imagenProveedor = () => sharp({ create: { width: 1536, height: 2048, channels: 3, background: { r: 221, g: 245, b: 236 } } }).jpeg().toBuffer();
+
+  it('FLUX de punta a punta: la imagen llega al bucket en 1080x1350 y medios_generados guarda su costo', async () => {
+    await admin.query(`update proveedores_medios set modelo = 'flux-kontext-pro', costo_unidad_usd = 0.04 where clave = 'flux'`);
+    await admin.query(`select usar_proveedor('imagen', 'flux')`);
+    const { entorno, pendientes } = reproducir(leerGrabacion('flux'), { imagen: await imagenProveedor() });
+    const almacen = almacenEnMemoria();
+    const p = await nuevaPieza();
+    const [r] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen, medios: { modo: 'real', entorno } }, [p], 'Markana Café');
+    expect(r.estado).toBe('ok');
+    expect(pendientes).toEqual([]);
+    const [m] = await filas(`select p.clave, m.estado, m.costo_usd::float8 as costo, m.archivo from medios_generados m join proveedores_medios p on p.id = m.proveedor_id`);
+    expect(m).toMatchObject({ clave: 'flux', estado: 'ok', costo: 0.04 });
+    const meta = await sharp(almacen.archivos.get(m.archivo)!.bytes).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual(['jpeg', 1080, 1350]);
+    expect((await filas(`select archivo, etiqueta_ia from piezas where id = $1`, [p.id]))[0]).toEqual({ archivo: m.archivo, etiqueta_ia: true });
+  });
+
+  it('sin la clave de FLUX pasa directo al respaldo, sin gastar intentos', async () => {
+    await admin.query(`update proveedores_medios set modelo = 'flux-kontext-pro' where clave = 'flux'`);
+    const respaldo = await proveedorDePrueba('prueba_respaldo', 'imagen', 0);
+    await admin.query(`select usar_proveedor('imagen', 'flux')`);
+    await admin.query(`update medios_config set respaldo_id = $1 where tipo = 'imagen'`, [respaldo]);
+    const { entorno, vistos } = reproducir({ ...leerGrabacion('flux'), env: {} }, {});
+    const p = await nuevaPieza();
+    const [r] = await generarMediosDePiezas(
+      { ...deps(worker, new IAGrabada({})), almacen: almacenEnMemoria(), medios: { modo: 'real', entorno, generadores: { prueba_respaldo: generadorFalso(0) } } },
+      [p],
+      'Markana Café',
+    );
+    expect(r.estado).toBe('ok');
+    expect(vistos).toEqual([]);
+    expect((await filas(`select p.clave, m.estado from medios_generados m join proveedores_medios p on p.id = m.proveedor_id`)).map((x) => `${x.clave}:${x.estado}`)).toEqual(['prueba_respaldo:ok']);
+  });
+
+  it('el presupuesto se estima con los segundos que cobra Kling: 6 s cuestan 10', async () => {
+    await admin.query(`update proveedores_medios set modelo = 'fal-ai/kling-video/v2.1/pro/image-to-video' where clave = 'kling_video'`);
+    await admin.query(`select usar_proveedor('video', 'kling_video')`);
+    await admin.query(`update medios_config set limite_mensual_usd = 1 where tipo = 'video'`);
+    const { entorno, vistos } = reproducir(leerGrabacion('kling_video'), {});
+    const p = await nuevaPieza({ combinacion: 'texto_video', guion: { escenas: [{ segundos: 6 }] } });
+    const [r] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen: almacenEnMemoria(), medios: { modo: 'real', entorno } }, [p], 'Markana Café');
+    // 10 s x US$0.112 = US$1.12 > US$1: no se llama a FAL.
+    expect(r.estado).toBe('limite');
+    expect(vistos).toEqual([]);
+  });
+
+  it('Kling video de punta a punta: 5 s cobrados, clip recortado a 3 s', async () => {
+    await admin.query(`update proveedores_medios set modelo = 'fal-ai/kling-video/v2.1/pro/image-to-video' where clave = 'kling_video'`);
+    await admin.query(`select usar_proveedor('video', 'kling_video')`);
+    const cuadro = await sharp({ create: { width: 360, height: 640, channels: 3, background: { r: 52, g: 194, b: 154 } } }).jpeg().toBuffer();
+    const { entorno, pendientes } = reproducir(leerGrabacion('kling_video'), { video: await clipConAcercamiento(cuadro, 360, 640, 4) });
+    const almacen = almacenEnMemoria();
+    const p = await nuevaPieza({ combinacion: 'texto_video', guion: { escenas: [{ segundos: 3 }] } });
+    const [r] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen, medios: { modo: 'real', entorno } }, [p], 'Markana Café');
+    expect(r.estado).toBe('ok');
+    expect(pendientes).toEqual([]);
+    const [m] = await filas(`select costo_usd::float8 as costo, archivo, segundos from medios_generados`);
+    expect(m.costo).toBeCloseTo(0.56);
+    expect(await duracion(almacen.archivos.get(m.archivo)!.bytes)).toBeCloseTo(3, 1);
+  }, 60_000);
 });
 
 describe('referencias', () => {

@@ -1,0 +1,11 @@
+{
+  "fuente": "Formato de la API REST de Vertex AI (predictLongRunning y fetchPredictOperation de Veo) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.7.",
+  "proveedor": { "clave": "vertex_veo", "nombre": "Vertex AI Veo", "modelo": "veo-3.0-fast-generate-001", "secreto": null, "costoUnidad": 0.15 },
+  "env": { "GOOGLE_CLOUD_PROJECT": "agencia-agentes-123" },
+  "intercambios": [
+    { "metodo": "GET", "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", "respuesta": { "status": 200, "json": { "access_token": "ya29.token-de-prueba", "expires_in": 3599, "token_type": "Bearer" } } },
+    { "metodo": "POST", "url": "https://us-central1-aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001:predictLongRunning", "respuesta": { "status": 200, "json": { "name": "projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001/operations/8f1c2a7e-0b5d-4c3e-9a11-2f6d7c0e4b21" } } },
+    { "metodo": "POST", "url": "https://us-central1-aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation", "respuesta": { "status": 200, "json": { "name": "projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001/operations/8f1c2a7e-0b5d-4c3e-9a11-2f6d7c0e4b21" } } },
+    { "metodo": "POST", "url": "https://us-central1-aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001:fetchPredictOperation", "respuesta": { "status": 200, "json": { "name": "projects/agencia-agentes-123/locations/us-central1/publishers/google/models/veo-3.0-fast-generate-001/operations/8f1c2a7e-0b5d-4c3e-9a11-2f6d7c0e4b21", "done": true, "response": { "@type": "type.googleapis.com/cloud.ai.large_models.vision.GenerateVideoResponse", "raiMediaFilteredCount": 0, "videos": [ { "bytesBase64Encoded": "<video-base64>", "mimeType": "video/mp4" } ] } } } }
+  ]
+}

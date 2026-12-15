@@ -1,0 +1,158 @@
+// Vertex AI (Paso 8.2, subpaso 13.7): Imagen para imágenes y Veo para video. No usa API key: el
+// worker pide un token de su cuenta de servicio al servidor de metadatos de Cloud Run. Se habla
+// con la API REST en vez del SDK de Google (D107): menos dependencias y se prueba con respuestas
+// grabadas igual que los otros proveedores.
+
+import { ajustarImagen, ajustarVideoAFormato, NEGATIVO_MARCA, prepararReferencia } from './normalizar.js';
+import { pedirJson, sondear, type EntornoMedios } from './http.js';
+import { ErrorMedios, type DatosProveedor, type FormatoMedio, type GeneradorMedios, type PedidoMedio } from './tipos.js';
+
+const METADATOS = 'http://metadata.google.internal/computeMetadata/v1';
+
+interface Token {
+  valor: string;
+  vence: number;
+}
+
+/** Token y proyecto de la cuenta de servicio, guardados hasta un minuto antes de vencer. */
+export function credencialesGoogle(entorno: EntornoMedios) {
+  let token: Token | undefined;
+  let proyecto: string | undefined = entorno.env.GOOGLE_CLOUD_PROJECT?.trim() || undefined;
+  const cabecera = { 'Metadata-Flavor': 'Google' };
+  return {
+    async token(): Promise<string> {
+      if (token && token.vence > Date.now()) return token.valor;
+      const r = await pedirJson<{ access_token: string; expires_in: number }>(entorno, `${METADATOS}/instance/service-accounts/default/token`, {
+        headers: cabecera,
+        quien: 'La cuenta de servicio de Google',
+      });
+      if (!r.access_token) throw new ErrorMedios('FALLO', 'La cuenta de servicio de Google no entregó un token');
+      token = { valor: r.access_token, vence: Date.now() + (Number(r.expires_in) - 60) * 1000 };
+      return token.valor;
+    },
+    async proyecto(): Promise<string> {
+      if (proyecto) return proyecto;
+      let r: Response;
+      try {
+        r = await entorno.fetch(`${METADATOS}/project/project-id`, { headers: cabecera, signal: AbortSignal.timeout(10_000) });
+      } catch {
+        throw new ErrorMedios('SIN_ADAPTADOR', 'Vertex solo funciona en Google Cloud: falta GOOGLE_CLOUD_PROJECT y no hay servidor de metadatos');
+      }
+      if (!r.ok) throw new ErrorMedios('SIN_ADAPTADOR', 'No se pudo leer el proyecto de Google Cloud');
+      proyecto = (await r.text()).trim();
+      return proyecto;
+    },
+  };
+}
+
+/** Imagen acepta 1:1, 3:4, 4:3, 9:16 y 16:9: el 4:5 se pide en 3:4 y se recorta. */
+const ASPECTO_IMAGEN: Record<FormatoMedio, string> = { '1:1': '1:1', '4:5': '3:4', '9:16': '9:16' };
+
+function base(entorno: EntornoMedios, proyecto: string, modelo: string): string {
+  const region = entorno.env.VERTEX_REGION?.trim() || 'us-central1';
+  return `https://${region}-aiplatform.googleapis.com/v1/projects/${proyecto}/locations/${region}/publishers/google/models/${modelo}`;
+}
+
+export function vertexImagen(p: DatosProveedor, entorno: EntornoMedios): GeneradorMedios {
+  const cred = credencialesGoogle(entorno);
+  const quien = p.nombre;
+  return {
+    async generar(pedido: PedidoMedio) {
+      const parametros: Record<string, unknown> = { sampleCount: 1, aspectRatio: ASPECTO_IMAGEN[pedido.formato] };
+      const instancia: Record<string, unknown> = { prompt: pedido.prompt };
+      // Solo los modelos «capability» aceptan una referencia del producto (D108).
+      if (pedido.referencia && p.modelo.includes('capability')) {
+        const ref = await prepararReferencia(pedido.referencia);
+        instancia.prompt = `${pedido.prompt}. The product must look exactly like reference [1].`;
+        instancia.referenceImages = [
+          {
+            referenceType: 'REFERENCE_TYPE_SUBJECT',
+            referenceId: 1,
+            referenceImage: { bytesBase64Encoded: ref.base64 },
+            subjectImageConfig: { subjectType: 'SUBJECT_TYPE_PRODUCT', subjectDescription: 'Markana product' },
+          },
+        ];
+      }
+      const url = `${base(entorno, await cred.proyecto(), p.modelo)}:predict`;
+      const r = await pedirJson<{ predictions?: { bytesBase64Encoded?: string; raiFilteredReason?: string }[] }>(entorno, url, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ instances: [instancia], parameters: parametros }),
+        quien,
+      });
+      const pred = r.predictions?.find((x) => x.bytesBase64Encoded);
+      if (!pred?.bytesBase64Encoded) {
+        const motivo = r.predictions?.find((x) => x.raiFilteredReason)?.raiFilteredReason;
+        throw new ErrorMedios('FALLO', `${quien} no devolvió imagen${motivo ? `: el filtro de seguridad la bloqueó (${motivo})` : ''}`);
+      }
+      return { bytes: await ajustarImagen(Buffer.from(pred.bytesBase64Encoded, 'base64'), pedido.formato), mime: 'image/jpeg', costoUsd: p.costoUnidad ?? 0 };
+    },
+  };
+}
+
+/** Veo 3 hace clips de 4, 6 u 8 s; Veo 2, de 5 a 8 s. Se pide el menor que alcance. */
+export function segundosVeo(modelo: string, segundos: number): number {
+  const s = Math.ceil(segundos);
+  if (/veo-3/.test(modelo)) return [4, 6, 8].find((x) => x >= s) ?? 8;
+  return Math.min(8, Math.max(5, s));
+}
+
+interface OperacionVeo {
+  done?: boolean;
+  error?: { message?: string };
+  response?: { raiMediaFilteredCount?: number; raiMediaFilteredReasons?: string[]; videos?: { bytesBase64Encoded?: string; gcsUri?: string }[] };
+}
+
+export function vertexVeo(p: DatosProveedor, entorno: EntornoMedios): GeneradorMedios {
+  const cred = credencialesGoogle(entorno);
+  const quien = p.nombre;
+  const cobrados = (s: number) => segundosVeo(p.modelo, s);
+  return {
+    segundosCobrados: cobrados,
+    async generar(pedido: PedidoMedio) {
+      const segundos = pedido.segundos ?? 5;
+      const duracion = cobrados(segundos);
+      const instancia: Record<string, unknown> = { prompt: pedido.prompt };
+      if (pedido.referencia) {
+        const ref = await prepararReferencia(pedido.referencia);
+        instancia.image = { bytesBase64Encoded: ref.base64, mimeType: ref.mime };
+      }
+      // Veo solo hace 16:9 y 9:16: el 4:5 y el 1:1 salen de un 9:16 recortado.
+      const parametros: Record<string, unknown> = { aspectRatio: '9:16', durationSeconds: duracion, sampleCount: 1, negativePrompt: NEGATIVO_MARCA };
+      if (/veo-3/.test(p.modelo)) parametros.generateAudio = false;
+      const raiz = base(entorno, await cred.proyecto(), p.modelo);
+      const cabeceras = async () => ({ authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' });
+      const inicio = await pedirJson<{ name?: string }>(entorno, `${raiz}:predictLongRunning`, {
+        method: 'POST',
+        headers: await cabeceras(),
+        body: JSON.stringify({ instances: [instancia], parameters: parametros }),
+        quien,
+      });
+      if (!inicio.name) throw new ErrorMedios('FALLO', `${quien} no devolvió el número de la operación`);
+      const fin = await sondear(entorno, 'video', quien, async () => {
+        const op = await pedirJson<OperacionVeo>(entorno, `${raiz}:fetchPredictOperation`, {
+          method: 'POST',
+          headers: await cabeceras(),
+          body: JSON.stringify({ operationName: inicio.name }),
+          quien,
+        });
+        if (op.error) throw new ErrorMedios('FALLO', `${quien}: ${op.error.message ?? 'la operación falló'}`);
+        return op.done ? op : undefined;
+      });
+      const video = fin.response?.videos?.[0];
+      if (!video) {
+        const motivo = fin.response?.raiMediaFilteredReasons?.[0];
+        throw new ErrorMedios('FALLO', `${quien} no devolvió video${motivo ? `: el filtro de seguridad lo bloqueó (${motivo})` : ''}`);
+      }
+      if (!video.bytesBase64Encoded) {
+        throw new ErrorMedios('FALLO', `${quien} dejó el video en ${video.gcsUri ?? 'otro lugar'} en vez de devolverlo`);
+      }
+      const bytes = Buffer.from(video.bytesBase64Encoded, 'base64');
+      return {
+        bytes: await ajustarVideoAFormato(bytes, pedido.formato, segundos),
+        mime: 'video/mp4',
+        costoUsd: (p.costoUnidad ?? 0) * duracion,
+      };
+    },
+  };
+}

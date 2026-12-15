@@ -76,3 +76,16 @@ export function duracion(video: Buffer): Promise<number> {
     return Number(s.trim());
   });
 }
+
+/**
+ * Deja un video de proveedor en el tamaño de la pieza: recorta sin deformar, 30 cuadros por
+ * segundo, sin audio y como mucho `segundos` de largo (los proveedores cobran clips de 5 u 8 s).
+ */
+export function ajustarVideo(video: Buffer, ancho: number, alto: number, segundos: number): Promise<Buffer> {
+  return enCarpeta(async (dir) => {
+    await writeFile(join(dir, 'entrada.mp4'), video);
+    const filtro = `scale=${ancho}:${alto}:force_original_aspect_ratio=increase,crop=${ancho}:${alto},fps=${FPS},setsar=1`;
+    await correr('ffmpeg', ['-v', 'error', '-y', '-i', join(dir, 'entrada.mp4'), '-t', String(segundos), '-vf', filtro, '-an', ...H264, join(dir, 'salida.mp4')]);
+    return readFile(join(dir, 'salida.mp4'));
+  });
+}

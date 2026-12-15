@@ -3,6 +3,8 @@
 
 import type { Almacen } from '../almacen.js';
 import type { Dependencias } from '../tipos.js';
+import { crearAdaptador } from './adaptadores.js';
+import { entornoMedios, type EntornoMedios } from './http.js';
 import { costoEstimado, entraEnElLimite, gastoDelMes } from './presupuesto.js';
 import { generadorSimulado } from './simulado.js';
 import { ErrorMedios, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
@@ -14,6 +16,8 @@ export interface OpcionesMedios {
   modo: 'simulado' | 'real';
   /** Para pruebas: reemplaza el adaptador de una clave de proveedores_medios. */
   generadores?: Record<string, GeneradorMedios>;
+  /** Para pruebas: fetch, variables y esperas de los adaptadores reales. */
+  entorno?: EntornoMedios;
 }
 
 export function opcionesMediosDesdeEntorno(env: NodeJS.ProcessEnv = process.env): OpcionesMedios {
@@ -34,6 +38,8 @@ export interface Proveedor {
   id: string;
   clave: string;
   nombre: string;
+  modelo: string;
+  secreto: string | null;
   costoUnidad: number | null;
 }
 
@@ -44,7 +50,7 @@ export interface Eleccion {
   proveedores: Proveedor[];
 }
 
-const PROVEEDOR = `id, clave, nombre, costo_unidad_usd::float8 as "costoUnidad"`;
+const PROVEEDOR = `id, clave, nombre, modelo, secreto, costo_unidad_usd::float8 as "costoUnidad"`;
 
 export async function elegirProveedores(deps: Pick<Dependencias, 'db'>, tipo: TipoMedio, opciones: OpcionesMedios): Promise<Eleccion> {
   const { rows: config } = await deps.db.query(
@@ -65,12 +71,12 @@ export async function elegirProveedores(deps: Pick<Dependencias, 'db'>, tipo: Ti
   return { habilitado: true, limite, proveedores: rows };
 }
 
-/** Adaptadores conocidos. Los reales (vertex, flux, kling, runway) llegan en E2b. */
+/** El simulado, o el adaptador real de la clave (vertex, flux, kling, runway). */
 function adaptador(p: Proveedor, opciones: OpcionesMedios): GeneradorMedios {
   const propio = opciones.generadores?.[p.clave];
   if (propio) return propio;
   if (p.clave.startsWith('simulado_')) return generadorSimulado();
-  throw new ErrorMedios('SIN_ADAPTADOR', `El adaptador de ${p.nombre} todavía no está conectado`);
+  return crearAdaptador(p, opciones.entorno ?? entornoMedios());
 }
 
 export interface Encargo {
@@ -109,20 +115,23 @@ export async function generarMedio(
   const { pedido } = encargo;
   let ultimoError = 'no hay proveedores activos';
   for (const p of eleccion.proveedores) {
-    const estimado = costoEstimado(p.costoUnidad, pedido.tipo, pedido.segundos);
+    let generador: GeneradorMedios;
+    try {
+      generador = adaptador(p, opciones);
+    } catch (e) {
+      ultimoError = (e as Error).message;
+      deps.log.error(`medios: ${p.clave} no está listo: ${ultimoError}`);
+      continue;
+    }
+    // Se estima con los segundos que el proveedor cobra (Kling y Runway, de a 5 o 10).
+    const segundos = pedido.tipo === 'video' && pedido.segundos != null ? (generador.segundosCobrados?.(pedido.segundos) ?? pedido.segundos) : pedido.segundos;
+    const estimado = costoEstimado(p.costoUnidad, pedido.tipo, segundos);
     const gasto = await gastoDelMes(deps.db, pedido.tipo, deps.ahora());
     if (!entraEnElLimite(gasto, estimado, eleccion.limite)) {
       throw new ErrorMedios(
         'LIMITE',
         `Límite de gasto alcanzado: US$${gasto.toFixed(2)} de US$${eleccion.limite.toFixed(2)} en ${pedido.tipo} este mes`,
       );
-    }
-    let generador: GeneradorMedios;
-    try {
-      generador = adaptador(p, opciones);
-    } catch (e) {
-      ultimoError = (e as Error).message;
-      continue;
     }
     for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR; intento++) {
       const { rows } = await deps.db.query(

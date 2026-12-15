@@ -1,0 +1,13 @@
+{
+  "fuente": "Formato de la cola de FAL y de la salida de Kling video (image-to-video) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.8.",
+  "proveedor": { "clave": "kling_video", "nombre": "Kling video (FAL)", "modelo": "fal-ai/kling-video/v2.1/pro/image-to-video", "secreto": "markana-fal-key", "costoUnidad": 0.112 },
+  "env": { "MARKANA_FAL_KEY": "clave-de-prueba-fal" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://queue.fal.run/fal-ai/kling-video/v2.1/pro/image-to-video", "respuesta": { "status": 200, "json": { "request_id": "a1b2c3d4-e5f6-4789-abcd-0123456789ab", "status_url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab/status", "response_url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab", "queue_position": 3 } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab/status", "respuesta": { "status": 202, "json": { "status": "IN_QUEUE", "queue_position": 1 } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab/status", "respuesta": { "status": 202, "json": { "status": "IN_PROGRESS" } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab/status", "respuesta": { "status": 200, "json": { "status": "COMPLETED" } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-video/requests/a1b2c3d4-e5f6-4789-abcd-0123456789ab", "respuesta": { "status": 200, "json": { "video": { "url": "https://v3.fal.media/files/zebra/Xy9Zw8Vu7Ts6Rq5P_output.mp4", "content_type": "video/mp4", "file_name": "output.mp4", "file_size": 1834211 } } } },
+    { "metodo": "GET", "url": "https://v3.fal.media/files/zebra/Xy9Zw8Vu7Ts6Rq5P_output.mp4", "respuesta": { "status": 200, "cuerpo": "<video>", "tipo": "video/mp4" } }
+  ]
+}

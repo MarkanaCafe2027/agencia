@@ -35,6 +35,20 @@ export interface MedioGenerado {
 
 export interface GeneradorMedios {
   generar(p: PedidoMedio): Promise<MedioGenerado>;
+  /**
+   * Segundos que el proveedor cobra por un clip de `segundos` (Kling y Runway cobran 5 o 10, Veo
+   * de 4 a 8). El presupuesto estima con esto. Sin él, se cobra lo pedido.
+   */
+  segundosCobrados?(segundos: number): number;
+}
+
+/** Lo que un adaptador real sabe de su fila de proveedores_medios. */
+export interface DatosProveedor {
+  clave: string;
+  nombre: string;
+  modelo: string;
+  secreto: string | null;
+  costoUnidad: number | null;
 }
 
 export class ErrorMedios extends Error {

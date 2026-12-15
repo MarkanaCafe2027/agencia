@@ -1,0 +1,12 @@
+{
+  "fuente": "Formato de la cola de FAL (queue.fal.run, status_url y response_url) y de la salida de Kling Image según su documentación pública. No es una llamada real: se confirma en el subpaso 13.8.",
+  "proveedor": { "clave": "kling_imagen", "nombre": "Kling Image", "modelo": "fal-ai/kling-image/v2/image-to-image", "secreto": "markana-fal-key", "costoUnidad": 0.063 },
+  "env": { "MARKANA_FAL_KEY": "clave-de-prueba-fal" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://queue.fal.run/fal-ai/kling-image/v2/image-to-image", "respuesta": { "status": 200, "json": { "request_id": "764cabcf-b745-4b3e-ae38-1200304cf45b", "status_url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status", "response_url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b", "cancel_url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/cancel", "queue_position": 0 } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status", "respuesta": { "status": 202, "json": { "status": "IN_PROGRESS", "logs": null } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status", "respuesta": { "status": 200, "json": { "status": "COMPLETED", "logs": null } } },
+    { "metodo": "GET", "url": "https://queue.fal.run/fal-ai/kling-image/requests/764cabcf-b745-4b3e-ae38-1200304cf45b", "respuesta": { "status": 200, "json": { "images": [ { "url": "https://v3.fal.media/files/koala/aB3dE5fG7hI9jK1l.jpeg", "content_type": "image/jpeg", "width": 1536, "height": 2048 } ] } } },
+    { "metodo": "GET", "url": "https://v3.fal.media/files/koala/aB3dE5fG7hI9jK1l.jpeg", "respuesta": { "status": 200, "cuerpo": "<imagen>", "tipo": "image/jpeg" } }
+  ]
+}

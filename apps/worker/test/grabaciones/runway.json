@@ -1,0 +1,12 @@
+{
+  "fuente": "Formato de la API de Runway (image_to_video y tasks, versión 2024-11-06) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.8.",
+  "proveedor": { "clave": "runway", "nombre": "Runway", "modelo": "gen4_turbo", "secreto": "markana-runway-key", "costoUnidad": 0.05 },
+  "env": { "MARKANA_RUNWAY_KEY": "clave-de-prueba-runway" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://api.dev.runwayml.com/v1/image_to_video", "respuesta": { "status": 200, "json": { "id": "17f20503-6c24-4c16-946b-35dbbce2af2f" } } },
+    { "metodo": "GET", "url": "https://api.dev.runwayml.com/v1/tasks/17f20503-6c24-4c16-946b-35dbbce2af2f", "respuesta": { "status": 200, "json": { "id": "17f20503-6c24-4c16-946b-35dbbce2af2f", "status": "PENDING", "createdAt": "2026-12-15T15:00:00.000Z" } } },
+    { "metodo": "GET", "url": "https://api.dev.runwayml.com/v1/tasks/17f20503-6c24-4c16-946b-35dbbce2af2f", "respuesta": { "status": 200, "json": { "id": "17f20503-6c24-4c16-946b-35dbbce2af2f", "status": "RUNNING", "progress": 0.6, "createdAt": "2026-12-15T15:00:00.000Z" } } },
+    { "metodo": "GET", "url": "https://api.dev.runwayml.com/v1/tasks/17f20503-6c24-4c16-946b-35dbbce2af2f", "respuesta": { "status": 200, "json": { "id": "17f20503-6c24-4c16-946b-35dbbce2af2f", "status": "SUCCEEDED", "createdAt": "2026-12-15T15:00:00.000Z", "output": [ "https://dnznrvs05pmza.cloudfront.net/17f20503-6c24-4c16-946b-35dbbce2af2f.mp4?_jwt=firma" ] } } },
+    { "metodo": "GET", "url": "https://dnznrvs05pmza.cloudfront.net/17f20503-6c24-4c16-946b-35dbbce2af2f.mp4?_jwt=firma", "respuesta": { "status": 200, "cuerpo": "<video>", "tipo": "video/mp4" } }
+  ]
+}

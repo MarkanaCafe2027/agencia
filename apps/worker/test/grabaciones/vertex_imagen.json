@@ -1,0 +1,10 @@
+{
+  "fuente": "Formato de la API REST de Vertex AI (predict de Imagen) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.7.",
+  "proveedor": { "clave": "vertex_imagen", "nombre": "Vertex AI Imagen", "modelo": "imagen-3.0-capability-001", "secreto": null, "costoUnidad": 0.04 },
+  "env": { "VERTEX_REGION": "us-central1" },
+  "intercambios": [
+    { "metodo": "GET", "url": "http://metadata.google.internal/computeMetadata/v1/project/project-id", "respuesta": { "status": 200, "texto": "agencia-agentes-123" } },
+    { "metodo": "GET", "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", "respuesta": { "status": 200, "json": { "access_token": "ya29.token-de-prueba", "expires_in": 3599, "token_type": "Bearer" } } },
+    { "metodo": "POST", "url": "https://us-central1-aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/us-central1/publishers/google/models/imagen-3.0-capability-001:predict", "respuesta": { "status": 200, "json": { "predictions": [ { "mimeType": "image/png", "bytesBase64Encoded": "<imagen-base64>" } ] } } }
+  ]
+}

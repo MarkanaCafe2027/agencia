@@ -107,7 +107,7 @@ async function pieza(
 }
 
 const rango = { desde: '2026-12-14', hasta: '2026-12-21' };
-const get = (url: string, params: Record<string, string>) =>
+const get = <P extends Record<string, string>>(url: string, params: P) =>
   ({ req: new Request(url), ctx: { params: Promise.resolve({ marca: 'markana', ...params }) } });
 
 describe('HU-25 · Paquetes para publicar a mano', () => {

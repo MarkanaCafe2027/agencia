@@ -1,0 +1,11 @@
+{
+  "fuente": "Formato de la API de Black Forest Labs (pedido, polling_url y result.sample) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.8.",
+  "proveedor": { "clave": "flux", "nombre": "FLUX (Black Forest Labs)", "modelo": "flux-kontext-pro", "secreto": "markana-flux-key", "costoUnidad": 0.04 },
+  "env": { "MARKANA_FLUX_KEY": "clave-de-prueba-flux" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://api.bfl.ai/v1/flux-kontext-pro", "respuesta": { "status": 200, "json": { "id": "2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c", "polling_url": "https://api.us1.bfl.ai/v1/get_result?id=2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c" } } },
+    { "metodo": "GET", "url": "https://api.us1.bfl.ai/v1/get_result?id=2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c", "respuesta": { "status": 200, "json": { "id": "2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c", "status": "Pending", "result": null, "progress": 0.4 } } },
+    { "metodo": "GET", "url": "https://api.us1.bfl.ai/v1/get_result?id=2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c", "respuesta": { "status": 200, "json": { "id": "2b7c9e4f-1a3d-4f5e-8c6b-0d9e8f7a6b5c", "status": "Ready", "result": { "sample": "https://delivery-us1.bfl.ai/results/2b/7c9e4f/sample.jpeg?se=2026-12-15T12%3A10%3A00Z&sig=firma", "prompt": "Paper cup on a light wooden table" } } } },
+    { "metodo": "GET", "url": "https://delivery-us1.bfl.ai/results/2b/7c9e4f/sample.jpeg?se=2026-12-15T12%3A10%3A00Z&sig=firma", "respuesta": { "status": 200, "cuerpo": "<imagen>", "tipo": "image/jpeg" } }
+  ]
+}
