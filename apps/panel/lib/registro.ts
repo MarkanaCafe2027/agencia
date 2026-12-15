@@ -6,7 +6,7 @@ import { ErrorApi } from "./errores";
 import { gastoDelMes, tablaExiste, type GastoMes } from "./gasto";
 import { esFecha } from "./hora";
 
-export const TIPOS_EJECUCION = ["plan_semanal", "metricas", "respuestas"] as const;
+export const TIPOS_EJECUCION = ["plan_semanal", "metricas", "respuestas", "pieza_foto"] as const;
 export const ESTADOS_EJECUCION = ["en_curso", "ok", "error"] as const;
 export const POR_PAGINA = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

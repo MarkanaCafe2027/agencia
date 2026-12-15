@@ -121,7 +121,7 @@ export async function cargarValores(deps: Dependencias): Promise<{ valores: Valo
     max_hashtags: String(reglas.maxHashtags),
     max_exclamaciones: String(reglas.maxExclamaciones),
     frases_prohibidas: reglas.frasesProhibidas.map((f) => `«${f}»`).join(', ') || '(ninguna)',
-    referencias_marca: lista(await filasDe(db, 'referencias_marca', 500), ['id', 'nombre', 'categoria', 'origen']),
+    referencias_marca: lista(await filasDe(db, 'referencias_marca', 500), ['id', 'nombre', 'categoria', 'origen', 'nota']),
     medios: textoMedios(await mediosEncendidos(deps, deps.medios ?? opcionesMediosDesdeEntorno())),
     voces: lista(await filasDe(db, 'voces'), ['clave', 'descripcion', 'estilo']),
     reporte_analista: reportes[0]?.salida ?? '(sin reporte todavía)',

@@ -4,6 +4,7 @@ const SECCIONES = [
   { ruta: "inicio", nombre: "Inicio" },
   { ruta: "semana", nombre: "Semana" },
   { ruta: "agencia", nombre: "Agencia" },
+  { ruta: "biblioteca", nombre: "Biblioteca" },
   { ruta: "publicar", nombre: "Publicar" },
   { ruta: "resultados", nombre: "Resultados" },
   { ruta: "registro", nombre: "Registro" },

@@ -116,3 +116,16 @@ alter table piezas
   add column foto_base uuid references referencias_marca(id),
   add column referencias uuid[],
   add column alerta text;
+
+-- ── Biblioteca (E2d, HU-20 a HU-22) ──
+-- Pieza con una foto tal cual (HU-21): la crea el worker con la tarea pieza_foto y avisa.
+alter table ejecuciones drop constraint ejecuciones_tipo_check;
+alter table ejecuciones add constraint ejecuciones_tipo_check
+  check (tipo in ('plan_semanal','metricas','respuestas','pieza_foto'));
+alter table avisos drop constraint avisos_tipo_check;
+alter table avisos add constraint avisos_tipo_check
+  check (tipo in ('plan_listo','alternativas_listas','paquete_hora','error','limite_gasto','pieza_lista'));
+-- Cuadrícula de a 40, la más nueva primero (HU-22 CA3: 500 elementos en menos de 1.5 s).
+create index referencias_marca_lista on referencias_marca (origen, creada_en desc);
+create index medios_generados_lista on medios_generados (estado, creado_en desc);
+create index piezas_foto_base on piezas (foto_base);

@@ -1,6 +1,8 @@
-// Despacha una tarea. plan_semanal se construye en C1b, publicar en D2a y metricas en D2c.
+// Despacha una tarea. plan_semanal se construye en C1b, publicar en D2a, metricas en D2c y
+// pieza_foto (una foto tal cual, HU-21) en E2d.
 
 import { opcionesMetricasDesdeEntorno, recogerMetricas } from './metricas.js';
+import { piezaConFoto } from './pieza-foto.js';
 import { planSemanal } from './plan-semanal.js';
 import { opcionesDesdeEntorno, publicar } from './publicador.js';
 import { MARCAS, TAREAS, type Dependencias, type Marca, type Tarea } from './tipos.js';
@@ -39,6 +41,10 @@ export async function ejecutarTarea(tarea: Tarea, deps: Dependencias): Promise<b
     case 'publicar': {
       const r = await publicar(deps, opcionesDesdeEntorno());
       return r.errores.length === 0;
+    }
+    case 'pieza_foto': {
+      const r = await piezaConFoto(deps);
+      return r.estado === 'ok';
     }
     case 'metricas': {
       const r = await recogerMetricas(deps, opcionesMetricasDesdeEntorno());

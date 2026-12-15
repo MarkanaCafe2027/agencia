@@ -6,8 +6,8 @@ import type { OpcionesMedios } from './medios/index.js';
 export type Marca = 'markana' | 'consultora';
 export const MARCAS: readonly Marca[] = ['markana', 'consultora'];
 
-export type Tarea = 'plan_semanal' | 'metricas' | 'publicar';
-export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar'];
+export type Tarea = 'plan_semanal' | 'metricas' | 'publicar' | 'pieza_foto';
+export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar', 'pieza_foto'];
 
 export interface ModeloIA {
   uuid: string;

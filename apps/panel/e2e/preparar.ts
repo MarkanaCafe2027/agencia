@@ -1,9 +1,11 @@
 // Antes de las pruebas de pantalla: base local recién creada y un worker de mentira que
-// acepta POST /lanzar (para Generar plan ahora), y un Storage de mentira con una imagen
-// (para Publicar, D2b). Cada archivo de pruebas carga sus datos.
+// acepta POST /lanzar (para Generar plan ahora), y un Storage de mentira en memoria con una
+// imagen (para Publicar, D2b) que además guarda lo que sube la Biblioteca (E2d).
+// Cada archivo de pruebas carga sus datos.
 
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
+import { servidorAlmacen } from "../test/almacen-falso";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -59,16 +61,12 @@ export default async function preparar() {
   });
   await new Promise<void>((ok) => worker.listen(PUERTO_WORKER_FALSO, "127.0.0.1", ok));
 
-  const png = pngPrueba();
-  const storage = createServer((req, res) => {
-    if (req.url === `/storage/v1/b/markana-local/o/${encodeURIComponent(IMAGEN_PRUEBA)}?alt=media`) {
-      res.writeHead(200, { "content-type": "image/png", "content-length": png.length }).end(png);
-    } else res.writeHead(404).end("{}");
+  const storage = await servidorAlmacen(PUERTO_STORAGE_FALSO, {
+    [`markana-local/${IMAGEN_PRUEBA}`]: { bytes: pngPrueba(), tipo: "image/png" },
   });
-  await new Promise<void>((ok) => storage.listen(PUERTO_STORAGE_FALSO, "127.0.0.1", ok));
 
   return async () => {
     await new Promise<void>((ok) => worker.close(() => ok()));
-    await new Promise<void>((ok) => storage.close(() => ok()));
+    await storage.cerrar();
   };
 }

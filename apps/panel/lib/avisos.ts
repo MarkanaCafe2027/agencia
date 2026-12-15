@@ -5,7 +5,7 @@
 import type pg from "pg";
 import { ErrorApi } from "./errores";
 
-export const TIPOS_AVISO = ["plan_listo", "alternativas_listas", "paquete_hora", "error", "limite_gasto"] as const;
+export const TIPOS_AVISO = ["plan_listo", "alternativas_listas", "paquete_hora", "error", "limite_gasto", "pieza_lista"] as const;
 export type TipoAviso = (typeof TIPOS_AVISO)[number];
 
 export interface Aviso {

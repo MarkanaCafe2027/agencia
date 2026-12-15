@@ -25,7 +25,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | `f435361` |
 | E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | `2c1c9a6` |
 | E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | `ba47607` |
-| E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | (pendiente) |
+| E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
+| E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -41,6 +42,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `docker compose build worker-markana` (ahora instala FFmpeg y espeak-ng) y probar un plan con `MEDIOS_MODO=simulado` | E2a | Tú |
 | Crear las cuentas de Google Cloud (11.1 y 11.2) y, si quieres comparar, de Black Forest Labs, FAL y Runway (13.8). No antes: los créditos de Google vencen a los 90 días | E2b | Tú |
 | `npm run skills:cargar` para cargar la nueva versión del skill del Director (marcador `{{medios}}`) | E2c | Tú |
+| `npm run db:reset:local` (cambió `005_medios.sql`), luego `npm run referencias:subir` y `docker compose build panel worker-markana` (el panel ahora trae sharp y heic-decode). Prueba subir una foto HEIC desde el celular en Biblioteca | E2d | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -281,3 +283,39 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Pantalla:** revisa en vivo, en el navegador, con la misma función y los valores todavía sin guardar, y avisa cuando son esos.
   - **Reglas inactivas:** `reglasDesdeFilas` ignora las filas con `activa = false`, igual en el worker y en el panel.
 - **D118. HU-30 CA3, aprobar revisa el estilo:** aprobar una pieza suelta ahora revisa su texto con las reglas vigentes. Antes solo lo hacían «Aprobar todo» y la edición. Si las reglas cambiaron y el texto ya no cumple, responde 400 `ESTILO` con «Antes de aprobar, corrige el texto: …».
+
+### E2d · Biblioteca (HU-20, HU-21 y HU-22)
+
+- **D119. La «URL firmada» en local:** el emulador de GCS no firma URLs (plan, 2.3). Por eso, en local, la URL de subida es una ruta del panel: `PUT /api/{marca}/biblioteca/subidas/{id}/archivo?tipo=&tamano=&expira=&firma=`.
+  - **Firma:** es un HMAC-SHA256 de la marca, el id, el tipo, el tamaño y el vencimiento. La clave sale de `DB_PASS_PANEL_<MARCA>`, así que cada marca firma con la suya (una URL de Markana no sirve en la consultora) y no hace falta otra variable.
+  - **Qué acepta:** vence a los 10 minutos y solo acepta `PUT` (no hay `GET`: no sirve para leer, CA5). El tipo debe ser el declarado, y un byte más que el tamaño declarado corta la subida (413).
+  - **Dónde queda:** en `subidas/pendientes/{id}` hasta que se confirma. Al confirmar se borra.
+  - **Tamaño:** el proxy de Next corta los cuerpos en 10 MB, así que `experimental.proxyClientMaxBodySize` sube a 21 MB.
+  - **En la nube (Paso 13):** `POST /subidas` devolverá una URL firmada V4 de GCS, con la misma respuesta `{ subida_id, url, expira }`. La pantalla no cambia.
+- **D120. Todo se guarda como JPG, no solo el HEIC:** al confirmar, la foto se pasa a JPG, cualquiera sea su formato. Así cada foto subida es igual para el worker y para las redes.
+  - **Formato real:** se mira por los primeros bytes, no por el nombre. Un PDF con nombre `.jpg` se rechaza.
+  - **Cambios a la foto:** se gira según la cámara y se le quitan los metadatos (la ubicación GPS y los datos del teléfono no quedan en el bucket). Se pone fondo blanco donde había transparencia, y el lado largo queda en 4096 px como mucho.
+  - **Archivos:** quedan en `subidas/AAAA/MM/{id}.jpg` y la miniatura de 400 px en `subidas/AAAA/MM/{id}_400.jpg`, con el mes en hora de Lima. La fila de `referencias_marca` usa el mismo id que la subida.
+  - **Fotos chicas:** con menos de 1080 px en el lado corto, la respuesta y la pantalla avisan «puede verse pixelada», pero la foto se guarda.
+  - **HEIC:** sharp trae libvips sin el decodificador de HEVC (solo AVIF). El HEIC lo abre `heic-decode` (licencia ISC), que usa `libheif-js` (LGPL-3.0, en WASM y sin modificar), y luego sharp lo pasa a JPG. Los dos paquetes, más sharp, van fuera del bundle de Next (`serverExternalPackages`) y entran en la imagen standalone.
+  - **Tipo sin informar:** a veces el celular manda el HEIC sin tipo. En ese caso vale la extensión (`.heic` o `.heif`).
+- **D121. Biblioteca** (`lib/biblioteca.ts`, `app/[marca]/(activa)/biblioteca`):
+  - **Pestañas:** Libro de marca y Mis fotos salen de `referencias_marca` (`origen`). Generado sale de `medios_generados` que terminaron bien y tienen archivo.
+  - **Filtros:** tipo y mes (en hora de Lima). Van de a 40, la más nueva primero; el libro de marca va por categoría y nombre. Los filtros de voz y música ya están, pero vacíos hasta E3.
+  - **Miniaturas:** las fotos subidas usan la suya. El libro de marca y las imágenes generadas no tienen, así que el panel la hace al vuelo en WEBP (conserva la transparencia de los logos) con `cache-control` privado de 5 minutos. Los videos se muestran con su reproductor.
+  - **Elemento abierto:** vista grande o reproductor, origen, fecha, nota, y para lo generado, proveedor, costo, duración y prompt. También las piezas que lo usan: como `foto_base`, en `referencias` o, si es generado, la suya.
+  - **Archivar:** es `activa = false`. Solo aplica a referencias; lo generado responde 400 `NO_ARCHIVABLE`. Lo archivado sigue a la vista con la marca «Archivada» y se puede desarchivar. El worker solo manda a los agentes las activas (CA2).
+  - **Índices nuevos en `005_medios.sql`:** `(origen, creada_en desc)`, `(estado, creado_en desc)` y `piezas (foto_base)`. Con 500 fotos, la primera página carga muy por debajo de 1.5 s (CA3).
+- **D122. HU-21, la tarea `pieza_foto` del worker** (`apps/worker/src/pieza-foto.ts`):
+  - **Cómo se lanza:** el panel la lanza con `REFERENCIA_ID`, `PROGRAMADA_PARA` y `RED` (vacía = que decida la agencia). Se registra como ejecución `pieza_foto` («Pieza con tu foto» en Registro). Al terminar avisa con el tipo nuevo `pieza_lista`, que enlaza a la pieza; si falla, avisa con `error`, que enlaza al Registro.
+  - **Red:** se ofrecen solo las redes con cuenta activa que publican una imagen. El Estratega elige si el dueño no eligió y hay más de una red posible. Si no responde o propone una red sin cuenta, queda Instagram (o la primera que haya).
+  - **Formato:** la foto se recorta centrada al de la red, sin el generador de imágenes. Instagram y Facebook van en 1080x1350, LinkedIn en 1200x1200, Google en 1080x1080 y el estado de WhatsApp en 1080x1920.
+  - **Texto:** lo escribe el Copywriter con la nota del dueño. Pasa por la misma corrección de estilo que el plan; si igual no cumple, la pieza queda con la alerta «Revisa el texto: …».
+  - **La pieza:** queda en borrador, con `modo_fuente = 'foto_tal_cual'`, `foto_base` y `referencias` con la foto, `etiqueta_ia = false` y sin filas en `medios_generados` (CA2). `piezas` no tiene columna `combinacion`: el formato `imagen` o `post` ya es texto con imagen.
+  - **Desde la Biblioteca:** «Usar en una pieza nueva» lanza la misma tarea con una foto subida o una imagen del libro de marca. Con lo generado no aparece, porque ya está en su pieza.
+  - **Fecha:** el formulario propone mañana a las 8:00, en hora de Lima (UTC-5). Una fecha pasada responde 400 `FECHA_PASADA`.
+- **D123. Panel:** el menú suma Biblioteca (entre Agencia y Publicar). Registro suma el tipo «Pieza con tu foto» y los avisos, `pieza_lista`. `005_medios.sql` suma `pieza_foto` y `pieza_lista` a sus restricciones, por eso hace falta `npm run db:reset:local`.
+- **D124. Pruebas:**
+  - **Foto HEIC de prueba:** `apps/panel/test/fixtures/foto.heic`, de 5 KB, es un dibujo hecho con pillow-heif (sin personas ni marcas).
+  - **Storage de mentira:** guarda en memoria y lo comparten las pruebas de base y las de pantalla (`test/almacen-falso.ts`). Reemplaza al de D2b, que solo servía una imagen.
+

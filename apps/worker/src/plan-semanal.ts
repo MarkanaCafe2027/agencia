@@ -71,13 +71,13 @@ async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
 }
 
 /** Devuelve al Copywriter un texto que no cumple las reglas, hasta 2 veces. null si sigue fallando. */
-async function corregirEstilo(
+export async function corregirEstilo<T extends Pick<Pieza, 'red' | 'texto' | 'hashtags'>>(
   deps: Dependencias,
   ejecucionId: string,
   copywriter: ConfigAgente | undefined,
-  pieza: Pieza,
+  pieza: T,
   reglas: ReglasEstilo,
-): Promise<Pieza | null> {
+): Promise<T | null> {
   let actual = pieza;
   let fallos = fallosDeEstilo(actual, reglas);
   for (let i = 0; i < CORRECCIONES_ESTILO && fallos.length && copywriter; i++) {
@@ -98,7 +98,7 @@ async function corregirEstilo(
   return fallos.length ? null : actual;
 }
 
-function textoFinal(p: Pieza): string {
+export function textoFinal(p: Pick<Pieza, 'texto' | 'hashtags'>): string {
   return p.hashtags.length ? `${p.texto}\n\n${p.hashtags.join(' ')}` : p.texto;
 }
 

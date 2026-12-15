@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
   // Sin cacheComponents: cada pantalla del panel lee datos privados en cada petición
   // (ver docs/decisiones.md, D29).
   poweredByHeader: false,
+  // Biblioteca (E2d): sharp y heic-decode traen binarios y WASM; se cargan desde node_modules.
+  serverExternalPackages: ["sharp", "heic-decode", "libheif-js"],
+  experimental: {
+    // Subida local de fotos de hasta 20 MB a través del panel (D119). El proxy corta a 10 MB por defecto.
+    proxyClientMaxBodySize: "21mb",
+  },
   turbopack: {
     root: fileURLToPath(new URL("../..", import.meta.url)),
     rules: {
