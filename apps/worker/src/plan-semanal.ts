@@ -13,8 +13,8 @@ import { esquemaCopy, esquemaPieza, fallosDeEstilo, fallosDePieza, type FechaObl
 import type { ConfigAgente, Dependencias } from './tipos.js';
 import type { ReglasEstilo } from '@agencia/estilo';
 
-/** Una ejecución en curso por más de esto se considera caída (el trabajo dura 30 min como máximo). */
-const MINUTOS_EJECUCION_CAIDA = 45;
+/** Una ejecución en curso por más de esto se considera caída (el trabajo dura 90 min como máximo, D160). */
+const MINUTOS_EJECUCION_CAIDA = 100;
 export const CORRECCIONES_ESTILO = 2;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -156,7 +156,7 @@ describe('HU-04 · plan semanal', () => {
     expect(await contar('select count(*) as n from ejecuciones')).toBe(1);
   });
 
-  it('una ejecución en curso de hace más de 45 minutos se da por caída y no bloquea', async () => {
+  it('una ejecución en curso de hace más de 100 minutos se da por caída y no bloquea (D160)', async () => {
     await admin.query(
       `insert into ejecuciones (tipo, estado, iniciada_en) values ('plan_semanal', 'en_curso', now() - interval '2 hours')`,
     );

@@ -10,8 +10,8 @@ import { tokenGoogle } from "./google";
 import type { Marca } from "./marcas";
 import { elegirRedes, redesParaPlan } from "./redes-plan";
 
-/** Igual que el worker: una ejecución en curso por más de 45 minutos se da por caída. */
-const MINUTOS_CAIDA = 45;
+/** Igual que el worker: una ejecución en curso por más de 100 minutos se da por caída (el trabajo dura 90, D160). */
+const MINUTOS_CAIDA = 100;
 
 export type Lanzar = (marca: Marca, tarea: string, variables: Record<string, string>) => Promise<void>;
 
