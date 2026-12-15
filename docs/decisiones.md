@@ -34,7 +34,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | `ff81fef` |
 | F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | `7c6ed55` |
 | F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | `29c50e1` |
-| F3d | Comentar el plan completo (HU-14) y Ajustes › Preferencias (HU-15) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` (cambió el Analista) y `docker compose build panel worker-markana` | (pendiente) |
+| F3d | Comentar el plan completo (HU-14) y Ajustes › Preferencias (HU-15) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` (cambió el Analista) y `docker compose build panel worker-markana` | `011ed6d` |
+| F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -62,6 +63,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana`. Luego, en Ajustes: agregar tus distritos (Público), revisar el calendario y completar las palabras clave de «competidores mencionados por nombre» con los nombres reales | F3b (D142) | Tú |
 | `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana`. Luego, con un plan generado: en una pieza, «Pedir alternativas» con «muy formal, más cercano y sin voz»; esperar el aviso, compararlas y «Usar esta» (Listo cuando del 9.4) | F3c (D143) | Tú |
 | `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego, con un plan generado: «Comentar el plan» con «más videos y nada de carruseles»; esperar el aviso y revisar la semana. Después, en Ajustes › Preferencias, activar una regla y generar el plan siguiente (Listo cuando del 9.5) | F3d (D144) | Tú |
+| F4: `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. En `.env.markana`, `APIFY_TOKEN` (Apify) y `CLIMA_API_KEY` (Google Maps Platform con la Weather API activada). Luego `docker compose exec worker-markana node dist/lanzar.js tendencias`, revisar Semana › Tendencias (la primera corrida real confirma las direcciones de los RSS de RPP, Andina y El Comercio, y el costo de Apify por debajo de US$0.50) y, después de un plan y una ronda de alternativas, `npm run verificar:fase-f` | F4 (D145) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -585,3 +587,42 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - **Máximo 20 activas**, para no alargar las instrucciones de cada agente.
     - `{{preferencias}}` recibe solo las reglas activas, una por línea. Antes mezclaba otras columnas.
   - **Pruebas:** 192 de unidad, 298 de base y 136 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
+
+### F4 · Tendencias de Perú y cierre de la Fase F
+
+- **D145. Tendencias de Perú (HU-18) y verificador de la Fase F (F4).**
+  - **Qué es F4.** El plan de ejecución no tiene un bloque F4: la Fase F es F1 (tus distritos, en Chrome), F2 (tendencias de Perú, Chrome + Code) y F3. F4 junta la parte de Code de F2 que faltaba (el Paso 9.2 y HU-18) y el cierre de la fase con un verificador, como E4 en la Fase E.
+  - **Esquema, `015_tendencias.sql`:**
+    - `ejecuciones.fuentes` (jsonb): el estado de cada fuente en la corrida (`ok` con sus filas, `fallo` con el error u `omitida` por falta de clave).
+    - `tendencias.ajustada`: la marca el panel cuando cambias Usar a mano.
+    - Un tema no se repite en la misma semana y fuente (índice único sin distinguir mayúsculas).
+    - El worker puede borrar tendencias (para reemplazar las de la semana al actualizar).
+  - **Worker, `TAREA=tendencias`** (`src/tendencias/`):
+    - Un lector por fuente:
+      - Google Trends: el RSS público con `geo=PE`, hasta 20 temas.
+      - TikTok: el actor de Apify `data_xplorer/tiktok-trends` con la entrada del plan, hasta 50 hashtags.
+      - Noticias: RSS de RPP, Andina y El Comercio de las últimas 48 horas, hasta 30 titulares.
+      - Clima: 7 días por cada distrito activo que tenga coordenadas.
+    - **Apify por su API REST con `fetch`, no con `apify-client`:** es el mismo actor y la misma llamada, sin otra dependencia. El token va en la cabecera `Authorization`, nunca en la URL. Si una corrida falla o trae 0 filas, se reintenta una vez.
+    - **Clima con la Weather API de Google Maps Platform** (`CLIMA_API_KEY`): su licencia permite uso comercial, pertenece al mismo proveedor que la nube del Paso 11 y unas 30 llamadas al mes entran en el uso gratuito. Una fila por distrito con el resumen de la semana («lun 14: 19-24 °C, soleado…»).
+    - **RSS sin dependencias:** un lector mínimo de `<item>` (título, enlace, fecha y etiquetas como `ht:approx_traffic`). Las direcciones de los diarios y de Google se pueden cambiar con `TENDENCIAS_NOTICIAS_RSS` y `TENDENCIAS_GOOGLE_RSS` sin tocar código. Desde la nube de Code no se pueden abrir esos sitios: la primera corrida real en tu computadora las confirma.
+    - Una fuente que falla no tumba a las otras. Sin `APIFY_TOKEN` o sin `CLIMA_API_KEY`, esa fuente queda «omitida» (no es un fallo).
+    - **Semana:** el domingo en la noche ya cuenta la semana del lunes siguiente; de lunes a sábado, la de esa semana. El plan lee la misma semana.
+    - **El Investigador** puntúa la lista numerada (trabajo del domingo de su skill, ahora con `n` en la respuesta). Se empareja por número o por fuente y tema; lo que no puntúa queda sin usar. Si falla, todo queda sin usar y llega un aviso. Un tema vetado nunca queda en usar: lo impide el disparador de 012, con el motivo «Toca un tema vetado: …» (HU-18 CA3).
+    - **Al volver a correr:** reemplaza lo automático de la semana, salvo lo que ajustaste a mano, que conserva tu Usar.
+    - **Avisos:** uno si alguna fuente falló («TikTok falló. Se guardaron las demás fuentes», HU-18 CA2), otro si quedaron sin puntuar, y otro si ninguna fuente trajo temas. Todos abren Semana › Tendencias.
+    - **`{{tendencias}}`** recibe solo las marcadas para usar de la semana del plan, de la más a la menos relevante, con su enlace para citarlas (HU-18 CA4). Antes leía todas las semanas.
+    - El horario del domingo a las 8 p.m. lo pone el programador (Paso 10) en local y el trabajo `markana-tendencias` en la nube (Paso 13.6).
+  - **Panel, Semana › Tendencias** (`/{marca}/semana/tendencias`, con un enlace desde la Semana):
+    - Arriba: la última actualización, el estado de cada fuente (ok, falló o sin clave) y Actualizar ahora.
+    - Abajo: la lista agrupada por fuente con tema (enlace), detalle, relevancia, motivo e interruptor Usar.
+    - `GET /api/{marca}/tendencias?semana=`; `PATCH /api/{marca}/tendencias/{id}` con `{ usar }`, que la deja ajustada. Encender un tema vetado responde 409 `TEMA_VETADO`.
+    - `POST /api/{marca}/ejecuciones` con `{ "tipo": "tendencias" }`. Una corrida a la vez (409 `EJECUCION_EN_CURSO`; una de más de 20 minutos se da por caída) y 500 `LANZAMIENTO_FALLIDO` si el worker no responde.
+  - **Cierre, `npm run verificar:fase-f [id]`:** revisa en la base local el «Listo cuando» de 9.1 a 9.5:
+    - distritos activos y fechas en los próximos 30 días;
+    - tendencias de al menos 3 fuentes y un plan cuyo contexto cita una tendencia marcada o una fecha de sus 14 días;
+    - al menos 3 combinaciones y un motivo en cada pieza;
+    - las alternativas pedidas llegaron completas y en menos de 10 minutos;
+    - había una preferencia activa antes del plan.
+    - Lo que pide criterio (si las alternativas cumplen el comentario, si la preferencia se nota) se marca para revisar a mano.
+  - **Pruebas:** 199 de unidad, 307 de base y 140 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.

@@ -13,6 +13,7 @@ Recibes lo que trajeron las fuentes (búsquedas en tendencia de Google en el Per
 - Marca `usar` solo si se puede conectar con la marca sin forzarlo y dura lo suficiente para publicar esta semana (una moda de un día que ya pasó no sirve).
 - Descártala si toca alguno de estos temas: {{temas_vetados}}. Ante la duda, descártala.
 - Explica el motivo en una frase.
+- Responde una por cada número de la lista, con su `n`.
 
 ## Trabajo del lunes: proponer ideas
 Revisa, en este orden:
@@ -29,7 +30,7 @@ Revisa, en este orden:
 - Respeta las preferencias del dueño: {{preferencias}}.
 
 ## Respuesta del domingo (solo JSON)
-{ "tendencias": [{ "fuente": "google_trends|tiktok|noticias|clima", "tema": "...",
+{ "tendencias": [{ "n": 1, "fuente": "google_trends|tiktok|noticias|clima", "tema": "...",
   "enlace": "...", "relevancia": 4, "usar": true, "motivo": "..." }] }
 
 ## Respuesta del lunes (solo JSON)

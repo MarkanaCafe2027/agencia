@@ -28,6 +28,18 @@ export function sumarDias(fecha: string, dias: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Lunes (AAAA-MM-DD) de una fecha. */
+export function lunesDe(fecha: string): string {
+  const dia = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+  return sumarDias(fecha, dia === 0 ? -6 : 1 - dia);
+}
+
+/**
+ * La semana para la que sirven las tendencias (HU-18): el domingo en la noche ya es la del lunes
+ * siguiente; de lunes a sábado, la de esa semana. El plan del lunes lee la misma (CA4).
+ */
+export const semanaDeTendencias = (hoy: string) => lunesDe(sumarDias(hoy, 1));
+
 async function tablaLegible(db: Pool, tabla: string): Promise<boolean> {
   const { rows } = await db.query(
     `select to_regclass($1) is not null and has_table_privilege(to_regclass($1), 'select') as ok`,
@@ -57,6 +69,22 @@ function lista(filas: Record<string, unknown>[], campos: string[]): string {
         .join(' · '),
     )
     .join('\n');
+}
+
+/**
+ * HU-18 CA4: solo las tendencias marcadas para usar de la semana del plan (la que guardó la corrida
+ * del domingo), de la más a la menos relevante, con su enlace para citarlas.
+ */
+export async function textoTendencias(db: Pool, hoy: string): Promise<string> {
+  if (!(await tablaLegible(db, 'tendencias'))) return SIN_DATOS;
+  const semana = semanaDeTendencias(hoy);
+  const { rows } = await db.query(
+    `select tema, fuente, relevancia, motivo, enlace from tendencias
+      where semana = $1 and usar order by relevancia desc nulls last, tema limit 30`,
+    [semana],
+  );
+  if (!rows.length) return '(sin tendencias marcadas para esta semana)';
+  return lista(rows, ['tema', 'fuente', 'relevancia', 'motivo', 'enlace']);
 }
 
 /** reglas_estilo más las palabras de los temas vetados activos (HU-19). */
@@ -164,10 +192,7 @@ export async function cargarValores(
     brief: deps.variables.BRIEF?.trim() || '(sin brief esta semana)',
     distritos: await textoDistritos(db, ciudad),
     fechas: await textoFechas(db, hoy),
-    tendencias: lista(
-      (await filasDe(db, 'tendencias', 200)).filter((t) => t.usar !== false),
-      ['tema', 'fuente', 'relevancia', 'motivo'],
-    ),
+    tendencias: await textoTendencias(db, hoy),
     temas_vetados: lista(await filasDe(db, 'temas_vetados'), ['tema']), // solo los activos (HU-19 CA3)
     preferencias: lista(await filasDe(db, 'preferencias_marca'), ['regla']), // solo las activas, una por línea (HU-15)
     feedback: deps.variables.FEEDBACK?.trim() || '',

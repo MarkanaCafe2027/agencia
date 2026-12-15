@@ -1,5 +1,5 @@
 // HU-06: la semana como calendario de 7 días (lista por día en el celular), con filtros en la URL,
-// Generar plan ahora (HU-05), Aprobar todo (HU-09), Comentar el plan (HU-14) y el detalle de la pieza en un panel lateral.
+// Generar plan ahora (HU-05), Aprobar todo (HU-09), Comentar el plan (HU-14), el enlace a Tendencias (HU-18) y el detalle de la pieza en un panel lateral.
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -85,6 +85,9 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
         <GenerarPlan marca={marca} enCurso={enCurso} redes={redes} sinDistritos={!hayDistritos} />
         <AprobarTodo marca={marca} desde={datos.desde} hasta={datos.hasta} borradores={borradores} />
         {plan && <ComentarPlan marca={marca} plan={plan} />}
+        <Link href={`/${marca}/semana/tendencias`} className="rounded-full border-2 border-negro px-4 py-1.5 font-semibold">
+          Tendencias
+        </Link>
       </div>
 
       <form method="get" action={`/${marca}/semana`} className="mt-4 flex flex-wrap items-end gap-3 text-sm" aria-label="Filtros">
