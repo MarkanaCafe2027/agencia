@@ -1,0 +1,3 @@
+# Hallazgos de gitleaks revisados (Paso 10.3, D147). Solo identificadores públicos, nunca claves.
+# figma_file_key en CLAUDE.md: es el id del archivo de Figma del libro de marca, no un secreto.
+74e252fffaa8cfed765f5f8519163cbdf883681d:CLAUDE.md:generic-api-key:65

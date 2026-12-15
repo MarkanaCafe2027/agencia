@@ -36,7 +36,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | `29c50e1` |
 | F3d | Comentar el plan completo (HU-14) y Ajustes › Preferencias (HU-15) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` (cambió el Analista) y `docker compose build panel worker-markana` | `011ed6d` |
 | F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | `208a3ff` |
-| G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | (pendiente) |
+| G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | 2d8ae87 |
+| G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -66,6 +67,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego, con un plan generado: «Comentar el plan» con «más videos y nada de carruseles»; esperar el aviso y revisar la semana. Después, en Ajustes › Preferencias, activar una regla y generar el plan siguiente (Listo cuando del 9.5) | F3d (D144) | Tú |
 | F4: `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. En `.env.markana`, `APIFY_TOKEN` (Apify) y `CLIMA_API_KEY` (Google Maps Platform con la Weather API activada). Luego `docker compose exec worker-markana node dist/lanzar.js tendencias`, revisar Semana › Tendencias (la primera corrida real confirma las direcciones de los RSS de RPP, Andina y El Comercio, y el costo de Apify por debajo de US$0.50) y, después de un plan y una ronda de alternativas, `npm run verificar:fase-f` | F4 (D145) | Tú |
 | G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
+| G2: `docker compose build --no-cache` (aquí npm no puede bajar paquetes dentro de la construcción y Debian no está en la red permitida) y `trivy image --severity HIGH,CRITICAL --ignore-unfixed` de `agencia-worker-markana`, `agencia-panel` y `agencia-programador`: sin altas ni críticas con arreglo. Marcar en la pestaña Historias de usuario los criterios de prioridad Alta que ya pasan (10.2) | G2 (D147) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -642,3 +644,18 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Imagen:** como el worker, se construye desde la raíz (`context: .`, `dockerfile: apps/programador/Dockerfile`) para usar el `package-lock.json` de los workspaces. Corre como el usuario `node`.
   - **README:** la tabla de variables de cada servicio (10.4, paso 2), con qué va como secreto en la nube.
   - **Pruebas:** los horarios son válidos y los mismos de 13.5 y 13.6; el lanzador llama a `/lanzar`, omite si hay una llamada en curso y sigue si el worker falla. Se probó el arranque con Node (los 4 horarios, la negativa en la nube y la falta de `WORKER_URL`). La imagen no se pudo construir aquí porque Docker Hub respondió 429 (límite de descargas): queda para tu computadora.
+
+### G2 · Pruebas y seguridad
+
+- **D147. Revisión de seguridad antes de subir (10.2 y 10.3).**
+  - **Pruebas (10.2):** unidad, base y pantallas (Playwright a 1440 y 390 px) pasan completas.
+  - **Prueba intermitente arreglada:** `rehacer.test.ts` (CA2) esperaba las dos alternativas en un orden fijo. Nacen en la misma transacción, con la misma `creada_en`, y el desempate por `id` (uuid) es al azar. Ahora la prueba las compara sin importar el orden.
+  - **Node:** `node --version` da 26.15.0 aquí y en `node:26-slim`. `.npmrc` tiene `engine-strict=true`.
+  - **`npm audit --omit=dev --audit-level=high`:** 0 vulnerabilidades.
+  - **gitleaks** (`gitleaks git`, toda la historia): un solo hallazgo. Es el `figma_file_key` de CLAUDE.md, el id público del archivo de Figma, no una clave. Va en `.gitleaksignore` con su huella. No hay claves en el repositorio. El plan dice `npx gitleaks detect`, pero gitleaks no se publica en npm: se instala aparte, y en la versión 8 el comando es `gitleaks git`.
+  - **Imagen base fijada por su huella:** `node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818` (Node 26.15.0, Debian 13.8, del 9 de diciembre), en las dos etapas de los 3 Dockerfiles. Se bajó del espejo oficial de Google (`mirror.gcr.io`), que sirve la misma huella que Docker Hub. Dependabot (`docker`) propone la nueva cada semana.
+  - **Escaneo de la imagen base (trivy):** 0 críticas.
+    - npm, que viene dentro de la imagen, trae un `tar` con 22 altas. En ejecución no se usa npm, así que la etapa final lo borra después de `npm ci`. Con eso, esas altas desaparecen (comprobado con trivy en una imagen de prueba).
+    - Debian tiene 49 altas: 3 con arreglo (`libc6`, `libc-bin`, `libzstd1`), 1 aplazada y 45 sin arreglo publicado. La etapa final corre `apt-get upgrade`, que aplica las 3 con arreglo. Las que no tienen arreglo no frenan la subida: se revisan cuando cambia la huella.
+  - **Lo que no se pudo aquí:** construir las 3 imágenes. Dentro de la construcción, npm no confía en el proxy de este entorno, y `deb.debian.org` no está en su red. Por eso `docker compose build --no-cache` y el escaneo de las imágenes finales quedan para tu computadora, con los comandos del README (sección «Revisión de seguridad»).
+  - **Criterios de prioridad Alta (10.2):** marcarlos en la pestaña de historias es tuyo. Cada historia ya cerrada tiene sus pruebas en verde.

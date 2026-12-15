@@ -75,3 +75,32 @@ npm run test:db
 ```bash
 npm run verificar:fase-f
 ```
+
+## Revisión de seguridad (Paso 10.3)
+
+Antes de subir a la nube. Ninguna debe mostrar algo alto o crítico que tenga arreglo (D147).
+
+```bash
+node --version
+```
+
+```bash
+npm audit --omit=dev --audit-level=high
+```
+
+```bash
+gitleaks git --redact .
+```
+
+```bash
+docker pull node:26-slim && docker compose build --no-cache
+```
+
+```bash
+trivy image --severity HIGH,CRITICAL --ignore-unfixed agencia-worker-markana
+```
+
+- `gitleaks` lee `.gitleaksignore`: ahí solo van hallazgos revisados que no son claves.
+- Las imágenes parten de `node:26-slim` fijada por su huella (`@sha256:…`); Dependabot propone la nueva cada semana.
+- La etapa final aplica los parches de Debian (`apt-get upgrade`) y no lleva npm.
+- Las altas de Debian sin arreglo publicado no frenan la subida: se revisan cuando Dependabot cambia la huella.

@@ -99,7 +99,8 @@ describe('rehacer (HU-12)', () => {
       [o.id],
     );
     expect(alts).toHaveLength(2);
-    expect(alts.map((a) => a.texto.split('\n')[0])).toEqual(TEXTOS);
+    // Las dos alternativas nacen en la misma transacción: el orden entre ellas no importa.
+    expect(alts.map((a) => a.texto.split('\n')[0]).sort()).toEqual([...TEXTOS].sort());
     for (const a of alts) {
       expect(a).toMatchObject({ archivo: o.archivo, version: 2, vigente: false, estado: 'borrador', medios_de: o.id, etiqueta_ia: true, ejecucion_id: ejecucionId });
       expect(a.cambio).toMatch(/^Cambio \d: más cercano\.$/);
