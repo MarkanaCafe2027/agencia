@@ -38,7 +38,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | `208a3ff` |
 | G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | 2d8ae87 |
 | G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | 0ce16a1 |
-| H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | (pendiente) |
+| H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | dacf286 |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
