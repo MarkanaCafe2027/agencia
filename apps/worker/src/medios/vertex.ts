@@ -48,9 +48,17 @@ export function credencialesGoogle(entorno: EntornoMedios) {
 /** Imagen acepta 1:1, 3:4, 4:3, 9:16 y 16:9: el 4:5 se pide en 3:4 y se recorta. */
 const ASPECTO_IMAGEN: Record<FormatoMedio, string> = { '1:1': '1:1', '4:5': '3:4', '9:16': '9:16' };
 
+/**
+ * La URL de un modelo de Google en Vertex AI. La región «global» (Lyria, Gemini Image) usa el host
+ * sin prefijo; las demás, <región>-aiplatform (D155).
+ */
+export function urlModelo(region: string, proyecto: string, modelo: string): string {
+  const host = region === 'global' ? 'aiplatform.googleapis.com' : `${region}-aiplatform.googleapis.com`;
+  return `https://${host}/v1/projects/${proyecto}/locations/${region}/publishers/google/models/${modelo}`;
+}
+
 function base(entorno: EntornoMedios, proyecto: string, modelo: string): string {
-  const region = entorno.env.VERTEX_REGION?.trim() || 'us-central1';
-  return `https://${region}-aiplatform.googleapis.com/v1/projects/${proyecto}/locations/${region}/publishers/google/models/${modelo}`;
+  return urlModelo(entorno.env.VERTEX_REGION?.trim() || 'us-central1', proyecto, modelo);
 }
 
 export function vertexImagen(p: DatosProveedor, entorno: EntornoMedios): GeneradorMedios {
@@ -86,6 +94,51 @@ export function vertexImagen(p: DatosProveedor, entorno: EntornoMedios): Generad
         throw new ErrorMedios('FALLO', `${quien} no devolvió imagen${motivo ? `: el filtro de seguridad la bloqueó (${motivo})` : ''}`);
       }
       return { bytes: await ajustarImagen(Buffer.from(pred.bytesBase64Encoded, 'base64'), pedido.formato), mime: 'image/jpeg', costoUsd: p.costoUnidad ?? 0 };
+    },
+  };
+}
+
+interface RespuestaGemini {
+  candidates?: { finishReason?: string; content?: { parts?: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] } }[];
+  promptFeedback?: { blockReason?: string };
+}
+
+/**
+ * Gemini 2.5 Flash Image en Vertex AI (D155): reemplaza a Imagen, que Google retiró. Usa
+ * generateContent con la referencia del producto como imagen de entrada; hace 4:5 sin recortar.
+ * Corre en la región GEMINI_REGION (global por defecto).
+ */
+export function vertexGeminiImagen(p: DatosProveedor, entorno: EntornoMedios): GeneradorMedios {
+  const cred = credencialesGoogle(entorno);
+  const quien = p.nombre;
+  return {
+    async generar(pedido: PedidoMedio) {
+      const partes: Record<string, unknown>[] = [];
+      let texto = pedido.prompt.trim().replace(/\.+$/, '');
+      if (pedido.referencia) {
+        const ref = await prepararReferencia(pedido.referencia);
+        partes.push({ inlineData: { mimeType: ref.mime, data: ref.base64 } });
+        texto = `${texto}. The product must look exactly like the reference image`;
+      }
+      partes.push({ text: `${texto}. Avoid: ${NEGATIVO_MARCA}.` });
+      const region = entorno.env.GEMINI_REGION?.trim() || 'global';
+      const url = `${urlModelo(region, await cred.proyecto(), p.modelo)}:generateContent`;
+      const r = await pedirJson<RespuestaGemini>(entorno, url, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: partes }],
+          generationConfig: { responseModalities: ['IMAGE'], candidateCount: 1, imageConfig: { aspectRatio: pedido.formato } },
+        }),
+        quien,
+      });
+      const datos = r.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data)?.inlineData?.data;
+      if (!datos) {
+        const motivo = r.promptFeedback?.blockReason ?? r.candidates?.[0]?.finishReason;
+        const bloqueo = motivo && motivo !== 'STOP' ? `: el filtro de seguridad la bloqueó (${motivo})` : '';
+        throw new ErrorMedios('FALLO', `${quien} no devolvió imagen${bloqueo}`);
+      }
+      return { bytes: await ajustarImagen(Buffer.from(datos, 'base64'), pedido.formato), mime: 'image/jpeg', costoUsd: p.costoUnidad ?? 0 };
     },
   };
 }

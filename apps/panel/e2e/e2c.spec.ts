@@ -9,7 +9,7 @@ async function restaurar() {
   await conAdmin(async (c) => {
     await c.query("delete from medios_generados");
     await c.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
-                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
+                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_gemini_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_chirp3' else 'vertex_lyria' end)`);
     await c.query("delete from reglas_estilo");
     await c.query(`insert into reglas_estilo (tipo, valor) values ('max_emojis', '2'), ('max_hashtags', '3'), ('max_exclamaciones', '1'),
                      ('frase_prohibida', 'descubre'), ('frase_prohibida', 'sumérgete'), ('frase_prohibida', 'estimado cliente')`);
@@ -42,11 +42,14 @@ test.describe("HU-29 · Ajustes › Medios", () => {
     await expect(page.getByTestId("medio-voz").getByText("Apagada: los videos van sin locución, solo con música y texto en pantalla.")).toBeVisible();
     await expect(page.getByTestId("medio-musica").getByText("Apagada: los videos van sin música.")).toBeVisible();
     const imagen = page.getByTestId("medio-imagen");
-    await expect(imagen.getByText("Antes de encenderlo: falta el ID del modelo")).toBeVisible();
+    // D155: Gemini 2.5 Flash Image ya trae su ID y su costo; FLUX sigue con el modelo de ejemplo.
+    await expect(imagen.getByText("US$0.0390 por imagen")).toBeVisible();
+    await expect(imagen.getByText(/Antes de encenderlo/)).toHaveCount(0);
 
     await imagen.getByLabel("Proveedor de imagen").selectOption("flux");
     await expect(imagen.getByRole("status")).toHaveText("Guardado");
     await expect(imagen.getByText("US$0.0140 por imagen")).toBeVisible();
+    await expect(imagen.getByText("Antes de encenderlo: falta el ID del modelo")).toBeVisible();
 
     const interruptor = imagen.getByRole("switch", { name: "Generar imagen" });
     await expect(interruptor).toHaveAttribute("aria-checked", "false");

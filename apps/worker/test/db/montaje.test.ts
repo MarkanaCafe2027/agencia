@@ -33,8 +33,10 @@ beforeAll(() => {
 }, 120_000);
 beforeEach(async () => {
   await prepararBase(admin);
+  // D155: Gemini-TTS queda inactivo (no tiene es-US); estas pruebas lo encienden para cubrir su camino.
+  await admin.query(`update proveedores_medios set activo = true where clave = 'google_tts_gemini'`);
   await admin.query(`update medios_config set habilitado = false, limite_mensual_usd = 10, respaldo_id = null,
-                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen'
+                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_gemini_imagen'
                                          when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
   await admin.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'),

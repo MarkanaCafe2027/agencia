@@ -73,6 +73,8 @@ describe('voces y música con respuestas grabadas', () => {
     const r = await lyria(proveedor, entorno).componer({ prompt: 'Lo-fi cálido, 85 bpm, guitarra suave', segundos: 30 });
     expect(pendientes).toEqual([]);
     expect(r).toMatchObject({ mime: 'audio/wav', costoUsd: 0.06 });
+    // Lyria 2 solo está en la región global (D155).
+    expect(vistos.at(-1)!.url).toMatch(/^https:\/\/aiplatform\.googleapis\.com\/v1\/projects\/agencia-agentes-123\/locations\/global\/publishers\/google\/models\/lyria-002:predict$/);
     const inst = vistos.at(-1)!.cuerpo.instances[0];
     expect(inst.prompt).toMatch(/Instrumental only\.$/);
     expect(inst.negative_prompt).toMatch(/vocals/);

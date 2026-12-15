@@ -19,7 +19,25 @@ const MAX_VOZ_ID = 100;
 /** Voces sugeridas en el selector de cada proveedor (se puede escribir otra: ElevenLabs usa IDs). */
 export const VOCES_SUGERIDAS: Record<string, string[]> = {
   google_tts_gemini: ["Kore", "Aoede", "Leda", "Zephyr", "Puck", "Charon", "Fenrir", "Orus"],
-  google_tts_chirp3: ["es-US-Chirp3-HD-Kore", "es-US-Chirp3-HD-Aoede", "es-US-Chirp3-HD-Leda", "es-US-Chirp3-HD-Puck", "es-US-Chirp3-HD-Charon"],
+  // Chirp 3 HD tiene 30 voces es-US (D155): las mujeres primero y después los hombres.
+  google_tts_chirp3: [
+    "es-US-Chirp3-HD-Kore",
+    "es-US-Chirp3-HD-Aoede",
+    "es-US-Chirp3-HD-Leda",
+    "es-US-Chirp3-HD-Zephyr",
+    "es-US-Chirp3-HD-Despina",
+    "es-US-Chirp3-HD-Callirrhoe",
+    "es-US-Chirp3-HD-Sulafat",
+    "es-US-Chirp3-HD-Achernar",
+    "es-US-Chirp3-HD-Puck",
+    "es-US-Chirp3-HD-Charon",
+    "es-US-Chirp3-HD-Orus",
+    "es-US-Chirp3-HD-Fenrir",
+    "es-US-Chirp3-HD-Achird",
+    "es-US-Chirp3-HD-Algieba",
+    "es-US-Chirp3-HD-Iapetus",
+    "es-US-Chirp3-HD-Umbriel",
+  ],
   elevenlabs: [],
 };
 

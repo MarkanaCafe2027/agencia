@@ -2,7 +2,7 @@
 // Vertex AI (8.4). Como Imagen y Veo, entran con el token de la cuenta de servicio, sin clave, por
 // la API REST (D107). Se conectan de verdad en la nube (subpasos 11.3 y 13.7).
 
-import { credencialesGoogle } from '../medios/vertex.js';
+import { credencialesGoogle, urlModelo } from '../medios/vertex.js';
 import { pedirJson, type EntornoMedios } from '../medios/http.js';
 import { ErrorMedios, type DatosProveedor } from '../medios/tipos.js';
 import { type GeneradorMusica, type GeneradorVoz, type PedidoVoz } from './tipos.js';
@@ -55,13 +55,14 @@ export function chirp3(p: DatosProveedor, entorno: EntornoMedios): GeneradorVoz 
   };
 }
 
-/** Lyria en Vertex AI: una pista instrumental de unos 30 s, sin voces cantadas. */
+/** Lyria en Vertex AI: una pista instrumental de unos 30 s, sin voces cantadas. Lyria 2 solo está
+ * en la región global (D155): LYRIA_REGION la cambia si Google la abre en otra. */
 export function lyria(p: DatosProveedor, entorno: EntornoMedios): GeneradorMusica {
   const cred = credencialesGoogle(entorno);
   return {
     async componer(pedido) {
-      const region = entorno.env.VERTEX_REGION?.trim() || 'us-central1';
-      const url = `https://${region}-aiplatform.googleapis.com/v1/projects/${await cred.proyecto()}/locations/${region}/publishers/google/models/${p.modelo}:predict`;
+      const region = entorno.env.LYRIA_REGION?.trim() || 'global';
+      const url = `${urlModelo(region, await cred.proyecto(), p.modelo)}:predict`;
       const r = await pedirJson<{ predictions?: { bytesBase64Encoded?: string; audioContent?: string }[] }>(entorno, url, {
         method: 'POST',
         headers: { authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' },

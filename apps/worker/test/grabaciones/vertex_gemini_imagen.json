@@ -1,0 +1,61 @@
+{
+  "fuente": "Formato de la API REST de Vertex AI (generateContent de Gemini 2.5 Flash Image) según su documentación pública. No es una llamada real: se confirma con la primera imagen en la nube (D155).",
+  "proveedor": {
+    "clave": "vertex_gemini_imagen",
+    "nombre": "Gemini 2.5 Flash Image (Vertex AI)",
+    "modelo": "gemini-2.5-flash-image",
+    "secreto": null,
+    "costoUnidad": 0.039
+  },
+  "env": {},
+  "intercambios": [
+    {
+      "metodo": "GET",
+      "url": "http://metadata.google.internal/computeMetadata/v1/project/project-id",
+      "respuesta": {
+        "status": 200,
+        "texto": "agencia-agentes-123"
+      }
+    },
+    {
+      "metodo": "GET",
+      "url": "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+      "respuesta": {
+        "status": 200,
+        "json": {
+          "access_token": "ya29.token-de-prueba",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "metodo": "POST",
+      "url": "https://aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/global/publishers/google/models/gemini-2.5-flash-image:generateContent",
+      "respuesta": {
+        "status": 200,
+        "json": {
+          "candidates": [
+            {
+              "finishReason": "STOP",
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "inlineData": {
+                      "mimeType": "image/png",
+                      "data": "<imagen-base64>"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "usageMetadata": {
+            "candidatesTokenCount": 1290
+          }
+        }
+      }
+    }
+  ]
+}

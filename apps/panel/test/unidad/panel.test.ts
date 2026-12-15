@@ -165,3 +165,15 @@ describe('HU-07 · combinación y formato por red', () => {
     expect(avisoFormato('imagen', 'texto_imagen', 'facebook')).toBeNull();
   });
 });
+
+describe('montos en dólares (D155)', () => {
+  it('un costo por carácter no sale en cero; los demás siguen igual', async () => {
+    const { usd } = await import('../../lib/formato');
+    expect(usd(0.00003)).toBe('US$0.00003');
+    expect(usd(0.039)).toBe('US$0.0390');
+    expect(usd(0.2)).toBe('US$0.2000');
+    expect(usd(1.75, 2)).toBe('US$1.75');
+    expect(usd(0)).toBe('US$0.00');
+    expect(usd(null)).toBe('—');
+  });
+});

@@ -62,7 +62,7 @@ beforeEach(async () => {
     await a.query('truncate aprobaciones, metricas, piezas, pasos_ejecucion, ejecuciones, avisos cascade');
     await a.query('delete from medios_generados');
     await a.query(`update medios_config set habilitado = false, respaldo_id = null, limite_mensual_usd = 10,
-                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
+                     proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_gemini_imagen' when 'video' then 'vertex_veo' when 'voz' then 'google_tts_chirp3' else 'vertex_lyria' end)`);
     await a.query(REGLAS_INICIALES);
   }
 });
@@ -99,13 +99,16 @@ describe('HU-29 · Ajustes › Medios', () => {
     const { medios } = await r.json();
     expect(medios.map((m: TarjetaMedio) => m.tipo)).toEqual(['imagen', 'video', 'voz', 'musica']);
     const [imagen, video, voz, musica] = medios as TarjetaMedio[];
-    expect(voz).toMatchObject({ activo: false, proveedor: 'google_tts_gemini', unidad: 'por carácter' });
-    expect(voz.proveedores.map((p) => p.clave).sort()).toEqual(['elevenlabs', 'google_tts_chirp3', 'google_tts_gemini']);
+    // D155: Gemini-TTS no tiene es-US y queda inactivo; la voz es Chirp 3 HD.
+    expect(voz).toMatchObject({ activo: false, proveedor: 'google_tts_chirp3', unidad: 'por carácter' });
+    expect(voz.proveedores.map((p) => p.clave).sort()).toEqual(['elevenlabs', 'google_tts_chirp3']);
     expect(musica).toMatchObject({ activo: false, proveedor: 'vertex_lyria', unidad: 'por 30 s' });
-    expect(imagen).toMatchObject({ activo: false, proveedor: 'vertex_imagen', respaldo: null, limite_usd: 10, gasto_mes_usd: 1.75, unidad: 'por imagen' });
+    expect(imagen).toMatchObject({ activo: false, proveedor: 'vertex_gemini_imagen', respaldo: null, limite_usd: 10, gasto_mes_usd: 1.75, unidad: 'por imagen' });
     expect(video).toMatchObject({ proveedor: 'vertex_veo', gasto_mes_usd: 0, unidad: 'por segundo' });
-    expect(imagen.proveedores.map((p) => p.clave).sort()).toEqual(['flux', 'kling_imagen', 'vertex_imagen']);
-    expect(imagen.proveedores.find((p) => p.clave === 'vertex_imagen')!.falta).toMatch(/falta el ID del modelo y falta su costo/);
+    // D155: Imagen se retiró (inactivo); Gemini 2.5 Flash Image ya trae su ID y su costo.
+    expect(imagen.proveedores.map((p) => p.clave).sort()).toEqual(['flux', 'kling_imagen', 'vertex_gemini_imagen']);
+    expect(imagen.proveedores.find((p) => p.clave === 'vertex_gemini_imagen')).toMatchObject({ costo_unidad_usd: 0.039, falta: null });
+    expect(imagen.proveedores.find((p) => p.clave === 'flux')!.falta).toMatch(/falta el ID del modelo/);
     expect(imagen.proveedores.find((p) => p.clave === 'flux')).toMatchObject({ costo_unidad_usd: 0.014 });
   });
 
@@ -129,7 +132,7 @@ describe('HU-29 · Ajustes › Medios', () => {
   it('respaldo: distinto del principal; si el principal pasa a ser el respaldo, el respaldo se quita', async () => {
     const r = await M.cambiarMedio(db('markana'), 'imagen', { respaldo: 'flux' });
     expect(r.respaldo).toBe('flux');
-    await expect(M.cambiarMedio(db('markana'), 'imagen', { respaldo: 'vertex_imagen' })).rejects.toMatchObject({ estado: 400, codigo: 'RESPALDO_IGUAL' });
+    await expect(M.cambiarMedio(db('markana'), 'imagen', { respaldo: 'vertex_gemini_imagen' })).rejects.toMatchObject({ estado: 400, codigo: 'RESPALDO_IGUAL' });
     expect((await M.cambiarMedio(db('markana'), 'imagen', { proveedor: 'flux' })).respaldo).toBeNull();
     expect((await M.cambiarMedio(db('markana'), 'imagen', { respaldo: null })).respaldo).toBeNull();
   });
@@ -156,13 +159,13 @@ describe('HU-29 · Ajustes › Medios', () => {
     }
     // Nada cambió.
     const [imagen] = await M.listarMedios(db('markana'));
-    expect(imagen).toMatchObject({ proveedor: 'vertex_imagen', respaldo: null, activo: false, limite_usd: 10 });
+    expect(imagen).toMatchObject({ proveedor: 'vertex_gemini_imagen', respaldo: null, activo: false, limite_usd: 10 });
   });
 
   it('cada marca tiene su interruptor: cambiar la consultora no toca a Markana', async () => {
     const r = await rutaMedio.PATCH(pedir('PATCH', { proveedor: 'flux', activo: true }), ctx({ tipo: 'imagen' }, 'consultora'));
     expect(r.status).toBe(200);
-    expect((await M.listarMedios(db('markana')))[0]).toMatchObject({ proveedor: 'vertex_imagen', activo: false });
+    expect((await M.listarMedios(db('markana')))[0]).toMatchObject({ proveedor: 'vertex_gemini_imagen', activo: false });
     expect((await M.listarMedios(db('consultora')))[0]).toMatchObject({ proveedor: 'flux', activo: true });
   });
 });

@@ -37,8 +37,9 @@ Los nombres son los mismos que tendrán los secretos y variables en la nube. Los
 | `IG_USER_ID`, `FB_PAGE_ID` | IDs de Meta de la marca | Variable |
 | `BUCKET` | Bucket de la marca | Variable |
 | `MEDIOS_MODO` | `simulado` en local; en la nube no existe | — |
-| `VERTEX_REGION`, `GOOGLE_CLOUD_PROJECT` | Imagen y Veo en Vertex AI | Variable |
-| `MARKANA_FLUX_KEY`, `MARKANA_FAL_KEY`, `MARKANA_RUNWAY_KEY` | Proveedores de imagen y video de respaldo | Secreto |
+| `VERTEX_REGION`, `GOOGLE_CLOUD_PROJECT` | Veo en Vertex AI (us-central1 si falta) | Variable |
+| `GEMINI_REGION`, `LYRIA_REGION` | Opcionales: Gemini 2.5 Flash Image y Lyria 2 (`global` si faltan, D155) | Variable |
+| `MARKANA_FLUX_KEY`, `MARKANA_FAL_KEY`, `MARKANA_RUNWAY_KEY` | Proveedores de respaldo, sin usar por ahora (D154) | Secreto |
 | `PUBLICAR_REAL` | `false` en local (publicación simulada) | `true` |
 | `META_GRAPH_VERSION`, `META_ETIQUETA_IA` | Opcionales de la Graph API (D2a) | Variable |
 | `MARCA`, `DB_HOST`, `ALMACENAMIENTO`, `STORAGE_EMULATOR_HOST` | Los pone `docker-compose.yml` | `MARCA`, `DB_HOST=/cloudsql/…` y `ALMACENAMIENTO=gcs` (D148) |

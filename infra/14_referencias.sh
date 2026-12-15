@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 13.7, pasos 5 y 6: sube el libro de marca (markana_marca/logos, referencias y patrones) al bucket
 # real de Markana, bajo marca/<carpeta>/, y registra las referencias en la base (una sola vez).
-# Con ENCENDER_VERTEX=1 además pasa el interruptor de imagen y video a Vertex (D149).
+# Con ENCENDER_VERTEX=1 además pasa el interruptor de imagen (Gemini 2.5 Flash Image, D155) y
+# video (Veo 3.1) a Vertex (D149).
 source "$(dirname "$0")/config.sh"
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,6 +27,6 @@ fi
 
 if [ "${ENCENDER_VERTEX:-0}" = "1" ]; then
   paso "Interruptor de medios: Vertex"
-  printf "select usar_proveedor('imagen', 'vertex_imagen');\nselect usar_proveedor('video', 'vertex_veo');\n" | psql_nube markana >/dev/null
-  ok "imagen: vertex_imagen · video: vertex_veo"
+  printf "select usar_proveedor('imagen', 'vertex_gemini_imagen');\nselect usar_proveedor('video', 'vertex_veo');\n" | psql_nube markana >/dev/null
+  ok "imagen: vertex_gemini_imagen · video: vertex_veo"
 fi

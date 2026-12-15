@@ -149,8 +149,9 @@ test.describe("HU-23 · Ver y escuchar los medios de la pieza", () => {
 test.describe("HU-31 · Ajustes › Voces", () => {
   test.afterEach(async () => {
     await conAdmin((c) =>
-      c.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'),
-                 voz_id = case clave when 'narradora' then 'VOZ_1' when 'barista' then 'VOZ_2' else 'VOZ_3' end,
+      // Vuelve a las voces iniciales de 016_modelos_google.sql (D155).
+      c.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_chirp3'),
+                 voz_id = case clave when 'narradora' then 'es-US-Chirp3-HD-Kore' when 'barista' then 'es-US-Chirp3-HD-Puck' else 'es-US-Chirp3-HD-Leda' end,
                  muestra_firma = null, muestra_archivo = null, muestra_estado = null, muestra_error = null, muestra_pedida_en = null`),
     );
   });

@@ -6,9 +6,10 @@ import type { EntornoMedios } from './http.js';
 import { klingImagen, klingVideo } from './kling.js';
 import { runway } from './runway.js';
 import { ErrorMedios, type DatosProveedor, type GeneradorMedios } from './tipos.js';
-import { vertexImagen, vertexVeo } from './vertex.js';
+import { vertexGeminiImagen, vertexImagen, vertexVeo } from './vertex.js';
 
 const FABRICAS: Record<string, (p: DatosProveedor, e: EntornoMedios) => GeneradorMedios> = {
+  vertex_gemini_imagen: vertexGeminiImagen,
   vertex_imagen: vertexImagen,
   vertex_veo: vertexVeo,
   flux,

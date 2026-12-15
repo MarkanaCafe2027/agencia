@@ -58,6 +58,8 @@ beforeEach(async () => {
   almacen.archivos.clear();
   lanzados.length = 0;
   await adminM.query(`truncate montajes, medios_generados, aprobaciones, piezas cascade`);
+  // D155: Gemini-TTS queda inactivo (no tiene es-US); estas pruebas lo encienden para cubrir su camino.
+  await adminM.query(`update proveedores_medios set activo = true where clave = 'google_tts_gemini'`);
   await adminM.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'), estilo = 'cálida',
                         voz_id = case clave when 'narradora' then 'VOZ_1' when 'barista' then 'VOZ_2' else 'VOZ_3' end,
                         muestra_firma = null, muestra_archivo = null, muestra_estado = null, muestra_error = null, muestra_pedida_en = null`);
@@ -208,7 +210,11 @@ describe('HU-31 · Elegir y escuchar las voces', () => {
     expect(r.proveedores.map((p: any) => p.clave).sort()).toEqual(['elevenlabs', 'google_tts_chirp3', 'google_tts_gemini']);
     const gemini = r.proveedores.find((p: any) => p.clave === 'google_tts_gemini');
     expect(gemini.sugeridas).toContain('Kore');
-    expect(gemini.falta).toMatch(/falta el ID del modelo y falta su costo/);
+    // D155: Gemini-TTS ya tiene su ID pero no su costo; Chirp 3 HD está listo y sugiere voces es-US.
+    expect(gemini.falta).toBe('Antes de usarlo: falta su costo.');
+    const chirp = r.proveedores.find((p: any) => p.clave === 'google_tts_chirp3');
+    expect(chirp).toMatchObject({ falta: null });
+    expect(chirp.sugeridas).toEqual(expect.arrayContaining(['es-US-Chirp3-HD-Kore', 'es-US-Chirp3-HD-Puck', 'es-US-Chirp3-HD-Leda']));
   });
 
   it('CA2: cambiar la voz del barista la deja en el catálogo (usar_voz) con su estilo; lo inválido se explica', async () => {

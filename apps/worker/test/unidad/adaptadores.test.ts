@@ -57,6 +57,33 @@ describe('respuestas grabadas: cada adaptador entrega lo mismo que el simulado',
     expect(await medidas(ref)).toEqual({ format: 'png', width: 1536, height: 1536 });
   });
 
+  it('Gemini 2.5 Flash Image (D155): región global, la referencia como imagen de entrada, 4:5 directo y el negativo en el texto', async () => {
+    const g = leerGrabacion('vertex_gemini_imagen');
+    const { entorno, vistos, pendientes, proveedor } = reproducir(g, archivos);
+    const r = await crearAdaptador(proveedor, entorno).generar(imagen());
+    expect(pendientes).toEqual([]);
+    expect(r).toMatchObject({ mime: 'image/jpeg', costoUsd: 0.039 });
+    expect(await medidas(r.bytes)).toEqual({ format: 'jpeg', width: 1080, height: 1350 });
+    const pedido = vistos[2];
+    expect(pedido.url).toMatch(/^https:\/\/aiplatform\.googleapis\.com\/v1\/projects\/agencia-agentes-123\/locations\/global\//);
+    expect(pedido.cabeceras.authorization).toBe('Bearer ya29.token-de-prueba');
+    expect(pedido.cuerpo.generationConfig).toEqual({ responseModalities: ['IMAGE'], candidateCount: 1, imageConfig: { aspectRatio: '4:5' } });
+    const [ref, texto] = pedido.cuerpo.contents[0].parts;
+    expect(ref.inlineData.mimeType).toBe('image/png');
+    expect(await medidas(Buffer.from(ref.inlineData.data, 'base64'))).toEqual({ format: 'png', width: 1536, height: 1536 });
+    expect(texto.text).toMatch(/exactly like the reference image\. Avoid: text, logo, watermark/);
+  });
+
+  it('Gemini Image sin referencia manda solo el texto; GEMINI_REGION cambia la región', async () => {
+    const g = leerGrabacion('vertex_gemini_imagen');
+    g.intercambios[2].url = g.intercambios[2].url.replace('https://aiplatform', 'https://us-central1-aiplatform').replace('/global/', '/us-central1/');
+    const { entorno, vistos, pendientes, proveedor } = reproducir(g, archivos, { env: { GEMINI_REGION: 'us-central1' } });
+    await crearAdaptador(proveedor, entorno).generar({ ...imagen('1:1'), referencia: undefined });
+    expect(pendientes).toEqual([]);
+    expect(vistos[2].cuerpo.contents[0].parts).toHaveLength(1);
+    expect(vistos[2].cuerpo.generationConfig.imageConfig.aspectRatio).toBe('1:1');
+  });
+
   it('Vertex Veo: pide 4 s para 3 s, sin audio, consulta cada 10 s y recorta a lo pedido', async () => {
     const g = leerGrabacion('vertex_veo');
     const { entorno, vistos, esperas, pendientes, proveedor } = reproducir(g, archivos);
@@ -211,6 +238,13 @@ describe('errores: claros, en español y sin filtrar la clave', () => {
     await expect(crearAdaptador(proveedor, entorno).generar(imagen())).rejects.toThrow(/filtro de seguridad la bloqueó \(Contiene personas\)/);
   });
 
+  it('Gemini Image bloqueada por el filtro', async () => {
+    const g = leerGrabacion('vertex_gemini_imagen');
+    g.intercambios[2] = { ...g.intercambios[2], respuesta: { status: 200, json: { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } } } };
+    const { entorno, proveedor } = reproducir(g, archivos);
+    await expect(crearAdaptador(proveedor, entorno).generar(imagen())).rejects.toThrow(/Gemini 2.5 Flash Image \(Vertex AI\) no devolvió imagen: el filtro de seguridad la bloqueó \(PROHIBITED_CONTENT\)/);
+  });
+
   it('Veo con error en la operación', async () => {
     const g = leerGrabacion('vertex_veo');
     g.intercambios = [...g.intercambios.slice(0, 2), { ...g.intercambios[2], respuesta: { status: 200, json: { done: true, error: { code: 3, message: 'Image is not supported' } } } }];
@@ -241,7 +275,7 @@ describe('segundos que cobra cada proveedor', () => {
   });
 
   it('las grabaciones dicen de dónde salen', () => {
-    for (const n of ['vertex_imagen', 'vertex_veo', 'flux', 'kling_imagen', 'kling_video', 'runway']) {
+    for (const n of ['vertex_gemini_imagen', 'vertex_imagen', 'vertex_veo', 'flux', 'kling_imagen', 'kling_video', 'runway']) {
       expect(leerGrabacion(n).fuente).toMatch(/No es una llamada real/);
     }
   });

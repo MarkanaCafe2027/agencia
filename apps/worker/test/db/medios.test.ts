@@ -26,9 +26,9 @@ beforeAll(() => {
 beforeEach(async () => {
   await prepararBase(admin);
   await admin.query(`update medios_config set habilitado = false, limite_mensual_usd = 10,
-                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_imagen' when 'video' then 'vertex_veo'
-                                                           when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end),
-                       respaldo_id = case tipo when 'voz' then (select id from proveedores_medios where clave = 'google_tts_chirp3') end`);
+                       proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_gemini_imagen' when 'video' then 'vertex_veo'
+                                                           when 'voz' then 'google_tts_chirp3' else 'vertex_lyria' end),
+                       respaldo_id = null`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
   await admin.query(`delete from reglas_estilo where valor = 'cafecito rico'`);
   await admin.query(`update proveedores_medios set modelo = 'MODELO_FLUX', costo_unidad_usd = 0.014 where clave = 'flux'`);
@@ -76,19 +76,40 @@ function generadorFalso(costoUsd: number, falla = false): GeneradorMedios & { pe
 }
 
 describe('005_medios.sql', () => {
-  it('trae los 14 proveedores (8 de 005 y 6 de audio en 006), los interruptores apagados y las reglas de CLAUDE.md', async () => {
+  it('trae los 15 proveedores (8 de 005, 6 de audio en 006 y Gemini Image en 016), los interruptores apagados y las reglas de CLAUDE.md', async () => {
     expect((await filas('select clave from proveedores_medios order by clave')).map((r) => r.clave)).toEqual([
       'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
-      'simulado_musica', 'simulado_video', 'simulado_voz', 'vertex_imagen', 'vertex_lyria', 'vertex_veo',
+      'simulado_musica', 'simulado_video', 'simulado_voz', 'vertex_gemini_imagen', 'vertex_imagen', 'vertex_lyria', 'vertex_veo',
     ]);
     expect(await filas(`select m.tipo, p.clave, m.habilitado from medios_config m join proveedores_medios p on p.id = m.proveedor_id order by m.tipo`))
       .toEqual([
-        { tipo: 'imagen', clave: 'vertex_imagen', habilitado: false }, { tipo: 'musica', clave: 'vertex_lyria', habilitado: false },
-        { tipo: 'video', clave: 'vertex_veo', habilitado: false }, { tipo: 'voz', clave: 'google_tts_gemini', habilitado: false },
+        { tipo: 'imagen', clave: 'vertex_gemini_imagen', habilitado: false }, { tipo: 'musica', clave: 'vertex_lyria', habilitado: false },
+        { tipo: 'video', clave: 'vertex_veo', habilitado: false }, { tipo: 'voz', clave: 'google_tts_chirp3', habilitado: false },
       ]);
     expect((await filas(`select secreto from proveedores_medios where clave = 'flux'`))[0].secreto).toBe('markana-flux-key');
     const reglas = await filas(`select tipo, valor from reglas_estilo where tipo like 'max_%' order by tipo`);
     expect(reglas).toEqual([{ tipo: 'max_emojis', valor: '2' }, { tipo: 'max_exclamaciones', valor: '1' }, { tipo: 'max_hashtags', valor: '3' }]);
+  });
+
+  it('016 (D155): solo Google con IDs y costos reales; Imagen y Gemini-TTS inactivos; voces Chirp 3 HD es-US', async () => {
+    expect(await filas(`select clave, modelo, costo_unidad_usd::float8 as costo, activo from proveedores_medios
+                         where clave in ('vertex_gemini_imagen', 'vertex_imagen', 'vertex_veo', 'vertex_lyria', 'google_tts_chirp3', 'google_tts_gemini') order by clave`))
+      .toEqual([
+        { clave: 'google_tts_chirp3', modelo: 'chirp-3-hd', costo: 0.00003, activo: true },
+        { clave: 'google_tts_gemini', modelo: 'gemini-2.5-flash-tts', costo: null, activo: false },
+        { clave: 'vertex_gemini_imagen', modelo: 'gemini-2.5-flash-image', costo: 0.039, activo: true },
+        { clave: 'vertex_imagen', modelo: 'imagen-3.0-capability-001', costo: 0.04, activo: false },
+        { clave: 'vertex_lyria', modelo: 'lyria-002', costo: 0.06, activo: true },
+        { clave: 'vertex_veo', modelo: 'veo-3.1-generate-001', costo: 0.2, activo: true },
+      ]);
+    expect(await filas(`select v.clave, p.clave as proveedor, v.voz_id, v.idioma from voces v join proveedores_medios p on p.id = v.proveedor_id order by v.clave`))
+      .toEqual([
+        { clave: 'barista', proveedor: 'google_tts_chirp3', voz_id: 'es-US-Chirp3-HD-Puck', idioma: 'es-US' },
+        { clave: 'cliente', proveedor: 'google_tts_chirp3', voz_id: 'es-US-Chirp3-HD-Leda', idioma: 'es-US' },
+        { clave: 'narradora', proveedor: 'google_tts_chirp3', voz_id: 'es-US-Chirp3-HD-Kore', idioma: 'es-US' },
+      ]);
+    await expect(admin.query(`select usar_proveedor('imagen', 'vertex_imagen')`)).rejects.toThrow(/No hay un proveedor activo de imagen con la clave vertex_imagen/);
+    await admin.query(`select usar_proveedor('imagen', 'vertex_gemini_imagen')`);
   });
 
   it('usar_proveedor mueve el interruptor y rechaza una clave de otro tipo', async () => {
@@ -227,11 +248,11 @@ describe('interruptor, presupuesto y respaldo (8.2, HU-29)', () => {
   });
 
   it('un proveedor con el modelo de ejemplo no se llama: la pieza queda con alerta y avisa', async () => {
-    await admin.query(`select usar_proveedor('imagen', 'vertex_imagen')`);
+    await admin.query(`select usar_proveedor('imagen', 'flux')`);
     const p = await nuevaPieza();
     const [r] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen: almacenEnMemoria(), medios: { modo: 'real' } }, [p], 'Markana Café');
     expect(r.estado).toBe('error');
-    expect((await filas(`select alerta from piezas where id = $1`, [p.id]))[0].alerta).toMatch(/^No se pudo generar la imagen: Falta el ID del modelo de Vertex AI Imagen/);
+    expect((await filas(`select alerta from piezas where id = $1`, [p.id]))[0].alerta).toMatch(/^No se pudo generar la imagen: Falta el ID del modelo de FLUX/);
     expect((await filas(`select tipo, enlace from avisos`))[0]).toEqual({ tipo: 'error', enlace: `/pieza/${p.id}` });
     expect(await filas(`select count(*)::int as n from medios_generados`)).toEqual([{ n: 0 }]);
   });

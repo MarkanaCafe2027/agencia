@@ -791,3 +791,21 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Instagram:** el token ya está en Secret Manager. Falta correr `10_jobs.sh` con `IG_USER_ID` y `FB_PAGE_ID`. Como ya existe `markana-instagram`, `PUBLICAR_REAL` queda en `true` solo.
   - **I0** (precios) espera, por decisión del dueño.
 
+
+- **D155. Modelos de Google para los medios (`016_modelos_google.sql`, 15 de diciembre).** Sale de lo que Claude for Chrome leyó en la consola de Vertex AI. Corre en las dos bases. Los interruptores siguen apagados.
+  - **Imagen: Gemini 2.5 Flash Image** (`vertex_gemini_imagen`, `gemini-2.5-flash-image`). Imagen 3 y 4 se retiraron el 30 de junio de 2026 y Google manda a migrar a este modelo. Es un proveedor nuevo con su adaptador (`vertexGeminiImagen`):
+    - usa `generateContent` en la región `global` (`GEMINI_REGION` la cambia);
+    - la referencia del producto va como imagen de entrada; el 4:5 sale directo, sin recortar;
+    - el negativo de la marca va al final del texto («Avoid: …»), porque este modelo no tiene `negativePrompt`.
+    - Se cobra por tokens: 1290 tokens de salida por imagen, unos US$0,039. Se guarda como costo por imagen. **Por confirmar** con la primera factura: Chrome no vio ese precio.
+    - `vertex_imagen` queda inactivo (con su último ID y US$0,04), por si Google lo reabre.
+  - **Video: Veo 3.1** (`veo-3.1-generate-001`), sin audio, US$0,20 por segundo. Clips de 4, 6 u 8 s: uno de 8 s cuesta US$1,60. **Por confirmar:**
+    - la consola muestra «$0,20 / 1 count» y la ficha dice «Pay-as-you-go: Not supported». Una sola generación de prueba lo aclara.
+    - Veo 3.1 Fast (US$0,08 a 0,10 por segundo) y Lite (US$0,03 a 0,05) serían más baratos, pero Chrome no anotó sus IDs.
+  - **Música: Lyria 2** (`lyria-002`), US$0,06 por pista de hasta 32,8 s. Solo existe en la región `global`: el adaptador ya no usa `VERTEX_REGION` sino `LYRIA_REGION` (por defecto `global`, con el host `aiplatform.googleapis.com`).
+  - **Voz: Chirp 3 HD** (`google_tts_chirp3`), US$0,00003 por carácter; el primer millón de caracteres al mes es gratis. Es el principal y queda sin respaldo.
+    - Gemini-TTS no tiene `es-US`: solo `es-ES` es estable, y `es-419` y `es-MX` están en vista previa. Queda inactivo con su ID (`gemini-2.5-flash-tts`) y sin costo. Podría volver con `es-419` (corrección 8 de CLAUDE.md).
+    - Voces iniciales, solo si seguían con `VOZ_1` a `VOZ_3`: narradora `es-US-Chirp3-HD-Kore`, barista `es-US-Chirp3-HD-Puck` y cliente `es-US-Chirp3-HD-Leda`. Se cambian y se escuchan en Ajustes › Voces, que ahora sugiere 16 de las 30 voces es-US.
+  - **Arreglo:** `costo_unidad_usd` era `numeric(8,4)`, así que los US$0,00003 de Chirp 3 HD se guardaban como 0 y el gasto de voz no sumaba. Pasa a `numeric(12,8)`. El panel muestra «US$0.00003 por carácter» en vez de «US$0.0000».
+  - `14_referencias.sh` con `ENCENDER_VERTEX=1` ahora enciende `vertex_gemini_imagen` y `vertex_veo`.
+  - Para aplicarlo en la nube: `08_db_scripts.sh` corre solo los scripts SQL nuevos. Después se encienden los medios en Ajustes › Medios.

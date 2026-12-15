@@ -1,5 +1,5 @@
 {
-  "fuente": "Formato de la API REST de Vertex AI (predict de Lyria) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.7.",
+  "fuente": "Formato de la API REST de Vertex AI (predict de Lyria) según su documentación pública. No es una llamada real: se confirma en el subpaso 13.7. Lyria 2 solo está en la región global (D155).",
   "proveedor": {
     "clave": "vertex_lyria",
     "nombre": "Vertex AI Lyria",
@@ -7,9 +7,7 @@
     "secreto": null,
     "costoUnidad": 0.06
   },
-  "env": {
-    "VERTEX_REGION": "us-central1"
-  },
+  "env": {},
   "intercambios": [
     {
       "metodo": "GET",
@@ -33,7 +31,7 @@
     },
     {
       "metodo": "POST",
-      "url": "https://us-central1-aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/us-central1/publishers/google/models/lyria-002:predict",
+      "url": "https://aiplatform.googleapis.com/v1/projects/agencia-agentes-123/locations/global/publishers/google/models/lyria-002:predict",
       "respuesta": {
         "status": 200,
         "json": {
