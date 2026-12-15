@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ClienteMeta, type Pedido } from '../../src/meta.ts';
-import { publicar, tipoDeMedio, urlDeArchivo, type OpcionesPublicar } from '../../src/publicador.ts';
+import { opcionesDesdeEntorno, publicar, tipoDeMedio, urlDeArchivo, type OpcionesPublicar } from '../../src/publicador.ts';
 import { AHORA, IAGrabada, RAIZ, deps, poolAdmin, poolWorker } from '../ayuda.ts';
 
 const worker = poolWorker();
@@ -237,6 +237,24 @@ describe('HU-24 · publicación automática', () => {
     expect(meta.rutas()).toEqual([`POST /${PAGINA}/photos`, `POST /${PAGINA}/feed`]);
     expect(meta.pedidos[1].parametros).toEqual({ message: 'Un buen café donde estés.\n\n#MarkanaCafe #CoffeeCart' });
     expect(await filaDe(foto)).toMatchObject({ id_externo: `${PAGINA}_111`, enlace: `https://www.facebook.com/${PAGINA}_111` });
+  });
+
+  it('D125: los IDs de IG_USER_ID y FB_PAGE_ID mandan sobre los de la base; sin ninguno, la pieza queda en error', async () => {
+    await admin.query(`update cuentas_sociales set id_cuenta = null`);
+    const id = await pieza(ig);
+    const sinId = await publicar(d(), opciones(new MetaGrabada(instagramNormal()).cliente()));
+    expect(sinId.errores).toEqual([id]);
+    expect((await filaDe(id)).error).toBe('la cuenta de Instagram no tiene su id de Meta (IG_USER_ID en el .env de la marca)');
+
+    await admin.query(`update piezas set estado = 'aprobada', error = null where id = $1`, [id]);
+    const env = opcionesDesdeEntorno({ IG_USER_ID: ` ${IG} `, FB_PAGE_ID: PAGINA });
+    const meta = new MetaGrabada(instagramNormal());
+    const r = await publicar(d(), opciones(meta.cliente(), { idCuenta: env.idCuenta }));
+    expect(r.publicadas).toEqual([id]);
+    expect(meta.rutas()[0]).toBe(`POST /${IG}/media`);
+    expect(env.idCuenta!('facebook')).toBe(PAGINA);
+    expect(() => opcionesDesdeEntorno({ IG_USER_ID: '@markanacafe' })).toThrow('IG_USER_ID debe ser el número');
+    expect(opcionesDesdeEntorno({}).idCuenta!('instagram')).toBeUndefined();
   });
 
   it('una pieza hecha con IA va a paquete manual mientras la API no permita marcarla', async () => {

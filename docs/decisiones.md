@@ -26,7 +26,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | `2c1c9a6` |
 | E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | `ba47607` |
 | E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
-| E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | (pendiente) |
+| E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -43,6 +43,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Crear las cuentas de Google Cloud (11.1 y 11.2) y, si quieres comparar, de Black Forest Labs, FAL y Runway (13.8). No antes: los créditos de Google vencen a los 90 días | E2b | Tú |
 | `npm run skills:cargar` para cargar la nueva versión del skill del Director (marcador `{{medios}}`) | E2c | Tú |
 | `npm run db:reset:local` (cambió `005_medios.sql`), luego `npm run referencias:subir` y `docker compose build panel worker-markana` (el panel ahora trae sharp y heic-decode). Prueba subir una foto HEIC desde el celular en Biblioteca | E2d | Tú |
+| Copiar `IG_USER_ID` y `FB_PAGE_ID` de `.env.example` a tu `.env.markana` con los IDs de Meta, y el mismo token en `IG_TOKEN` y `FB_PAGE_TOKEN` | D125 | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -318,4 +319,12 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D124. Pruebas:**
   - **Foto HEIC de prueba:** `apps/panel/test/fixtures/foto.heic`, de 5 KB, es un dibujo hecho con pillow-heif (sin personas ni marcas).
   - **Storage de mentira:** guarda en memoria y lo comparten las pruebas de base y las de pantalla (`test/almacen-falso.ts`). Reemplaza al de D2b, que solo servía una imagen.
+
+### Meta · IDs de las cuentas en el entorno
+
+- **D125. Los IDs de Meta se leen del `.env` de la marca:** a pedido del dueño, el worker lee `IG_USER_ID` (la cuenta profesional de Instagram) y `FB_PAGE_ID` (la página de Facebook) de su entorno, `.env.markana` en local y variables del trabajo en Cloud Run. Así están junto a los tokens, en un solo lugar.
+  - **Prioridad:** el valor del entorno manda sobre `cuentas_sociales.id_cuenta` (D73). La columna queda como respaldo y la consultora sigue igual. Igual hace falta la fila de cada red en `cuentas_sociales`, activa: dice a qué red va cada pieza.
+  - **Validación:** cada ID son solo dígitos. Si se copió mal (por ejemplo, el @ de la cuenta), el publicador no arranca y dice cuál variable revisar. Sin ningún ID, la pieza queda en error con «… (IG_USER_ID en el .env de la marca)».
+  - **Token:** con Instagram conectado a la página, el token de la página sirve para las dos redes. Va el mismo valor en `IG_TOKEN` y `FB_PAGE_TOKEN`.
+  - **Fuera de Git:** los IDs no son secretos, pero van solo en el `.env` de la marca, como pidió el dueño. `.env.example` los nombra sin valores.
 

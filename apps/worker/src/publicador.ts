@@ -31,6 +31,8 @@ export interface OpcionesPublicar {
   etiquetaIaPermitida: boolean;
   /** Token de cada red: IG_TOKEN y FB_PAGE_TOKEN. */
   token: (red: RedAutomatica) => string | undefined;
+  /** ID de Meta de cada red: IG_USER_ID y FB_PAGE_ID del entorno de la marca (D125). Manda sobre cuentas_sociales.id_cuenta. */
+  idCuenta?: (red: RedAutomatica) => string | undefined;
   /** URL pública por 1 hora del archivo de la pieza. */
   urlDe: (archivo: string) => string;
 }
@@ -50,13 +52,24 @@ export class ErrorPublicar extends Error {
 
 /** Lee la configuración real del entorno del worker. */
 export function opcionesDesdeEntorno(env: NodeJS.ProcessEnv = process.env): OpcionesPublicar {
+  // Se revisan al arrancar: un ID mal copiado falla antes de tocar ninguna pieza.
+  const ids = { instagram: idDeMeta(env.IG_USER_ID, 'IG_USER_ID'), facebook: idDeMeta(env.FB_PAGE_ID, 'FB_PAGE_ID') };
   return {
     meta: new ClienteMeta(),
     real: env.PUBLICAR_REAL === 'true',
     etiquetaIaPermitida: env.META_ETIQUETA_IA === 'true',
     token: (red) => (red === 'instagram' ? env.IG_TOKEN : env.FB_PAGE_TOKEN) || undefined,
+    idCuenta: (red) => ids[red],
     urlDe: (archivo) => urlDeArchivo(archivo, env),
   };
+}
+
+/** Un ID de Meta son solo dígitos. Vacío = no está; con otra cosa, el worker no arranca a publicar. */
+export function idDeMeta(valor: string | undefined, variable: string): string | undefined {
+  const v = valor?.trim();
+  if (!v) return undefined;
+  if (!/^\d{5,25}$/.test(v)) throw new ErrorPublicar(`${variable} debe ser el número de la cuenta en Meta (solo dígitos).`);
+  return v;
 }
 
 /**
@@ -173,16 +186,18 @@ async function publicarUna(
     await marcarError(c, marca, p, `falta el token de ${NOMBRE_RED[p.red]}`);
     return 'error';
   }
-  if (!p.id_cuenta) {
-    await marcarError(c, marca, p, `la cuenta de ${NOMBRE_RED[p.red]} no tiene su id de Meta`);
+  const idCuenta = op.idCuenta?.(p.red) || p.id_cuenta;
+  if (!idCuenta) {
+    const variable = p.red === 'instagram' ? 'IG_USER_ID' : 'FB_PAGE_ID';
+    await marcarError(c, marca, p, `la cuenta de ${NOMBRE_RED[p.red]} no tiene su id de Meta (${variable} en el .env de la marca)`);
     return 'error';
   }
   try {
     const url = p.archivo ? op.urlDe(p.archivo) : null;
     const r =
       p.red === 'instagram'
-        ? await op.meta.publicarInstagram(p.id_cuenta, token, { formato: p.formato, url: url!, tipo: tipo as 'imagen' | 'video', texto })
-        : await op.meta.publicarFacebook(p.id_cuenta, token, { url, tipo, texto });
+        ? await op.meta.publicarInstagram(idCuenta, token, { formato: p.formato, url: url!, tipo: tipo as 'imagen' | 'video', texto })
+        : await op.meta.publicarFacebook(idCuenta, token, { url, tipo, texto });
     await c.query(
       `update piezas set estado = 'publicada', publicada_en = $2, id_externo = $3, enlace = $4, error = null where id = $1`,
       [p.id, deps.ahora(), r.idExterno, r.enlace],
