@@ -11,7 +11,11 @@ const SEMANA = lunesDe(sumarDias(fechaLima(new Date()), 1));
 
 test.beforeEach(async () => {
   await limpiar();
-  await conAdmin((c) => c.query("truncate tendencias"));
+  await conAdmin(async (c) => {
+    await c.query("truncate tendencias");
+    // Otras pruebas apagan temas vetados; aquí «política y elecciones» tiene que estar activo.
+    await c.query("update temas_vetados set activo = true");
+  });
 });
 
 async function sembrar() {
