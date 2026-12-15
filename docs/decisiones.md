@@ -32,7 +32,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | `c691068` |
 | E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | `a2dfea9` |
 | F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | `ff81fef` |
-| F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | (pendiente) |
+| F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | `7c6ed55` |
+| F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -58,6 +59,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Cerrar la Fase E en tu computadora: `npm run db:reset:local`, `docker compose build worker-markana`, encender los 4 medios en Ajustes › Medios con `MEDIOS_MODO=simulado`, lanzar un plan (`docker compose exec worker-markana node dist/lanzar.js plan_semanal`) y correr `npm run verificar:fase-e` | E4 (D140) | Tú |
 | `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego abrir una pieza del plan y revisar sus etiquetas, el bloque «Por qué» y las pestañas de redes extra | F3a (D141) | Tú |
 | `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana`. Luego, en Ajustes: agregar tus distritos (Público), revisar el calendario y completar las palabras clave de «competidores mencionados por nombre» con los nombres reales | F3b (D142) | Tú |
+| `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana`. Luego, con un plan generado: en una pieza, «Pedir alternativas» con «muy formal, más cercano y sin voz»; esperar el aviso, compararlas y «Usar esta» (Listo cuando del 9.4) | F3c (D143) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -508,3 +510,48 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Un tema apagado (HU-19 CA3)** deja de ir en `{{temas_vetados}}` y deja de revisarse.
   - **De paso:** al volver al mes inicial, el Calendario no recargaba sus fechas. Lo encontró la prueba de pantalla y quedó corregido.
   - **Pruebas:** 180 de unidad, 270 de base y 122 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
+
+### F3c · Pedir y elegir alternativas
+
+- **D143. Pedir alternativas con un comentario y elegir (F3c, HU-12 y HU-13).**
+  - **`013_alternativas.sql`** (corre en las dos bases) agrega tres columnas a `piezas`:
+    - `vigente`: la versión que se ve en Semana, Inicio y Aprobar todo. Las alternativas llegan con `false`. Al elegir, la elegida pasa a `true` y las demás de la ronda a `false`. La historia pide «solo la versión vigente de cada cadena»; una columna lo hace explícito y no depende de adivinar por estado.
+    - `cambio`: la frase de qué cambió, que el Director entrega en `cambios`. `motivo` sigue siendo el porqué de la combinación y la red (HU-07).
+    - `medios_de`: cuando lo no marcado se copia, la alternativa apunta a la pieza dueña de las imágenes y del montaje. El panel y la tarea `montaje` (Otra voz, Otra música) los leen de ahí. Así no se copian filas de `medios_generados` (HU-12 CA2: sin filas nuevas).
+    - Su archivo de permisos deja al panel marcar en error un feedback cuyo rehacer no pudo lanzar.
+  - **Panel, `POST /api/{marca}/piezas/{id}/feedback`** (202):
+    - En una transacción valida, calcula la ronda, crea la ejecución `rehacer`, guarda el feedback, deja la pieza en «rehaciendo» y anota `pedir_version` en el historial. Después lanza `rehacer` con `FEEDBACK_ID` y `MODO=rehacer`.
+    - Si el worker no responde, deshace: la pieza vuelve a borrador, y el feedback y la ejecución quedan en error (500 `LANZAMIENTO_FALLIDO`).
+    - Errores: `TEXTO_INVALIDO`, `CAMBIAR_INVALIDO` (también si marcas algo que no aplica a la combinación) y `ALTERNATIVAS_INVALIDAS` (400); `ESTADO_INVALIDO`, `MAX_RONDAS`, `LIMITE_GASTO`, `NO_VIGENTE` y `ALTERNATIVAS_PENDIENTES` (409).
+    - **La ronda** cuenta solo los pedidos de alternativas (feedback con ejecución) de la pieza y sus antecesoras. El motivo de Descartar también se guarda en `feedback`, pero no es una ronda.
+    - **Una ronda a la vez:** si ya llegaron alternativas sin elegir, primero eliges (`ALTERNATIVAS_PENDIENTES`). La historia no lo dice; evita dos rondas cruzadas sobre la misma pieza.
+    - **Límite de gasto:** se compara el gasto de medios del mes con la suma de los límites, como en Inicio (D106). Solo bloquea si lo marcado (o «todo») incluye imagen, video o audio.
+  - **`GET /feedback`** da la ronda, el bloqueo si lo hay y lo necesario para el costo estimado:
+    - las casillas que aplican: imagen solo con imagen; video y audio solo con video; nada visual con la foto tal cual;
+    - el costo por llamada de modelo: el promedio de los últimos 30 días, o US$0.01 si no hay datos;
+    - el precio de cada medio encendido.
+    - La cuenta la hace `lib/alternativas-costo.ts`, que comparten la API y el formulario.
+  - **Worker, `TAREA=rehacer`** (`src/rehacer.ts`):
+    - Lee el feedback, la pieza original, los comentarios anteriores de la cadena y las preferencias activas.
+    - El detalle completo va en el pedido al Director y en `{{feedback}}`.
+    - `conversarDirector` (antes el cuerpo de `correrDirector`) recibe la lista de especialistas permitidos y su propio validador. Al Director solo se le presentan los de lo marcado. Si llama a otro, se le contesta que no está disponible.
+    - Qué se marca y quién corre: texto → Copywriter; imagen → Director de arte; video → Productor de video, Director de arte, Productor de audio y Editor; audio → Productor de audio y Editor; formato → Estratega, Copywriter, Director de arte y Productor de video; red → Estratega y Copywriter; horario → Estratega.
+    - **Lo no marcado se copia siempre de la original**, aunque el Director mande otra cosa. El Director puede omitir los campos que no cambian.
+    - Se pide exactamente N alternativas. Con el texto marcado, deben ser distintas entre sí y distintas de la original; si no, el Director corrige una vez.
+    - **Medios:**
+      - Se copian (mismo archivo, `medios_de`) si no se marcó lo visual y no cambió la combinación ni la proporción.
+      - Se regeneran si se marcó imagen o video, o si cambió la forma.
+      - Con solo el audio marcado en un video, se vuelve a montar con los clips del último montaje de la original y el audio nuevo. Así «sin voz, solo música» sale sin pista de voz y sin clips nuevos (HU-12 CA3).
+    - Cada alternativa pasa por la revisión de la pieza (HU-07) y por el estilo; el Copywriter corrige solo si el texto estaba marcado. Si ninguna sirve, es un fallo.
+    - **Al terminar bien:** las alternativas quedan con `version + 1`, `pieza_padre_id`, en borrador y no vigentes. La original vuelve a borrador; el feedback pasa a `listo`; llega el aviso «llegaron N alternativas», que abre la comparación.
+    - **Si falla (HU-12 CA6):** la original vuelve a borrador con la alerta «No se pudieron generar alternativas», el feedback queda en `error` y llega un aviso.
+    - **`preferencia_sugerida`:** se guarda apagada en `preferencias_marca` (origen `feedback`); si ya existía, suma una vez. Aprobarla es HU-15 (F3d).
+  - **Panel, versiones y elegir:**
+    - `GET /versiones` devuelve la cadena completa desde la raíz, las rondas con su comentario y sus alternativas, y la ronda pendiente si hay alternativas sin elegir.
+    - `POST /elegir {alternativa_id, aprobar}`: la elegida queda vigente, en borrador, o aprobada con su fila en `aprobaciones` («Elegida entre alternativas»). La original y las demás de la ronda pasan a descartadas y dejan de ser vigentes, con «Elegiste otra versión» en su historial. Elegir la original también vale.
+    - Una alternativa sin elegir, o una versión descartada al elegir, no acepta Aprobar, Editar, Descartar ni Recuperar (409 `NO_VIGENTE`). Su detalle lleva a la comparación.
+  - **Pantallas:**
+    - **Pedir alternativas:** modal en la computadora y hoja inferior en el celular. Tiene la ronda, las casillas que aplican, 1 a 3 alternativas y el costo estimado («≈ US$0.40, incluye 2 videos»). En la ronda 4 muestra el mensaje y Editar a mano (HU-12 CA5).
+    - **Comparación (`/pieza/{id}/alternativas`):** la original a la izquierda y las alternativas a la derecha; en el celular se deslizan. Cada tarjeta muestra la vista previa, el texto, la combinación, la red, qué cambió, Usar esta y Usar y aprobar. Arriba va tu comentario y, abajo, el historial de todas las rondas.
+    - **Detalle de la pieza:** muestra la versión y qué cambió, y enlaza al historial.
+  - **Pruebas:** 188 de unidad, 286 de base y 130 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.

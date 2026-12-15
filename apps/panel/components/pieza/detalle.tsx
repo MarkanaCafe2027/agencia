@@ -21,7 +21,7 @@ const ACCION: Record<string, string> = {
   recuperar: "Recuperada",
   volver_a_borrador: "Volvió a borrador",
   rechazar: "Rechazada",
-  pedir_version: "Pidió otra versión",
+  pedir_version: "Pidió alternativas",
   reintentar: "Reintentar publicación",
   a_paquete: "Pasó a paquete",
   publicada_manual: "Publicada a mano",
@@ -76,6 +76,28 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
         {pieza.programada_para && <span className="text-gris">· {fechaHoraLarga(pieza.programada_para)}</span>}
         <span className="text-gris">· {pieza.publica_auto && !pieza.manual ? "se publica sola" : "publicación manual"}</span>
       </p>
+
+      {pieza.version > 1 && (
+        <p className="mt-2 text-sm" data-testid="version-pieza">
+          <span className="font-semibold">Versión {pieza.version}.</span>
+          {pieza.cambio && <span> Qué cambió: {pieza.cambio}</span>}
+        </p>
+      )}
+      {pieza.comparar_con && (
+        <p role="note" data-testid="alternativa-sin-elegir" className="mt-3 rounded-lg border-2 p-2 text-sm" style={{ borderColor: SENAL_ESTADO.ambar }}>
+          Esta es una alternativa sin elegir.{" "}
+          <a href={`/${marca}/pieza/${pieza.comparar_con}/alternativas`} className="font-semibold underline">
+            Compárala con la original y elige
+          </a>
+        </p>
+      )}
+      {pieza.version > 1 || pieza.alternativas_pendientes > 0 ? (
+        <p className="mt-1 text-sm">
+          <a href={`/${marca}/pieza/${pieza.id}/alternativas#historial`} className="underline" data-testid="enlace-versiones">
+            Ver el historial de versiones
+          </a>
+        </p>
+      ) : null}
 
       {pieza.error && (
         <p role="note" data-testid="error-publicacion" className="mt-3 rounded-lg border-2 p-2 text-sm" style={{ borderColor: SENAL_ESTADO.rojo }}>

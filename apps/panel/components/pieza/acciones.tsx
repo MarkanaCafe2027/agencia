@@ -2,8 +2,10 @@
 
 // Botones de una pieza: Aprobar (pide hora nueva si la suya ya pasó, HU-08), Volver a borrador,
 // Descartar con motivo opcional y Recuperar (HU-11). Editar abre el editor (HU-10).
-// Con error de publicación: Reintentar y Pasar a paquete (HU-24).
+// Con error de publicación: Reintentar y Pasar a paquete (HU-24). Pedir alternativas con un
+// comentario y, cuando llegan, Ver alternativas para elegir (HU-12 y HU-13).
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { llamarApi } from "@/lib/cliente";
@@ -11,10 +13,11 @@ import { desdeLocalLima, localLima } from "@/lib/hora";
 import type { DetallePieza } from "@/lib/piezas";
 import type { ReglasEstilo } from "@agencia/estilo";
 import { EditorPieza } from "./editor";
+import { PedirAlternativas } from "./pedir-alternativas";
 
 const MEDIA_HORA = 30 * 60 * 1000;
 
-type Modo = "nada" | "hora" | "descartar" | "editar";
+type Modo = "nada" | "hora" | "descartar" | "editar" | "alternativas";
 
 export function AccionesPieza({ marca, pieza, reglas }: { marca: string; pieza: DetallePieza; reglas: ReglasEstilo }) {
   const router = useRouter();
@@ -70,6 +73,15 @@ export function AccionesPieza({ marca, pieza, reglas }: { marca: string; pieza: 
   const boton = "rounded-full px-4 py-2 font-semibold disabled:opacity-50";
   return (
     <div className="space-y-3" data-testid="acciones-pieza">
+      {pieza.alternativas_pendientes > 0 && (
+        <Link
+          href={`/${marca}/pieza/${pieza.id}/alternativas`}
+          data-testid="ver-alternativas"
+          className="block rounded-xl bg-menta-claro p-3 text-sm font-semibold underline"
+        >
+          Llegaron {pieza.alternativas_pendientes} {pieza.alternativas_pendientes === 1 ? "alternativa" : "alternativas"}: compáralas y elige
+        </Link>
+      )}
       <div className="flex flex-wrap gap-2">
         {pieza.acciones.aprobar && (
           <button type="button" disabled={ocupado} onClick={pulsarAprobar} className={`${boton} bg-acento text-sobre-acento`}>
@@ -79,6 +91,11 @@ export function AccionesPieza({ marca, pieza, reglas }: { marca: string; pieza: 
         {pieza.acciones.editar && (
           <button type="button" disabled={ocupado} onClick={() => setModo("editar")} className={`${boton} border-2 border-negro`}>
             Editar
+          </button>
+        )}
+        {pieza.acciones.pedir_alternativas && (
+          <button type="button" disabled={ocupado} onClick={() => setModo("alternativas")} className={`${boton} border-2 border-negro`}>
+            Pedir alternativas
           </button>
         )}
         {pieza.acciones.volver_a_borrador && (
@@ -107,6 +124,15 @@ export function AccionesPieza({ marca, pieza, reglas }: { marca: string; pieza: 
           </button>
         )}
       </div>
+
+      {modo === "alternativas" && (
+        <PedirAlternativas
+          marca={marca}
+          piezaId={pieza.id}
+          alCerrar={() => setModo("nada")}
+          alEditar={() => setModo(pieza.acciones.editar ? "editar" : "nada")}
+        />
+      )}
 
       {modo === "hora" && (
         <div className="rounded-xl bg-menta-claro p-3 text-sm" data-testid="pedir-hora">

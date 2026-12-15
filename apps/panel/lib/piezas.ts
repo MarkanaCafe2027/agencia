@@ -124,6 +124,7 @@ export async function semana(db: pg.Pool, desde: string, filtros: FiltrosSemana 
       where (p.programada_para at time zone 'America/Lima')::date between $1::date and $2::date
         and ($3::text is null or c.red = $3)
         and ($4::text is null or p.estado = $4)
+        and p.vigente -- HU-13: solo la versión vigente de cada cadena (D143)
       order by p.programada_para, p.creada_en`,
     [desde, hasta, filtros.red ?? null, filtros.estado ?? null],
   );
@@ -192,7 +193,16 @@ export interface DetallePieza {
   limite_texto: number;
   redes_activas: { red: string; handle: string }[];
   historial: { accion: string; comentario: string | null; creada_en: string }[];
+  /** HU-12 y HU-13 (D143): versión en la cadena, si es la vigente y qué cambió frente a su original. */
+  version: number;
+  vigente: boolean;
+  cambio: string | null;
+  /** Alternativas que llegaron y esperan que elijas (de esta pieza como original). */
+  alternativas_pendientes: number;
+  /** En una alternativa sin elegir: la original con la que se compara. */
+  comparar_con: string | null;
   acciones: {
+    pedir_alternativas: boolean;
     aprobar: boolean;
     volver_a_borrador: boolean;
     descartar: boolean;
@@ -216,15 +226,19 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
   );
   const p = rows[0];
   if (!p) throw new ErrorApi(404, "PIEZA_NO_EXISTE", "Esa pieza no existe.");
-  const [reglas, redes, historial] = await Promise.all([
+  const [reglas, redes, historial, pendientes] = await Promise.all([
     reglasEstilo(db),
     db.query(`select distinct on (red) red, handle from cuentas_sociales where activa order by red, handle`),
     db.query(`select accion, comentario, creada_en from aprobaciones where pieza_id = $1 order by creada_en desc`, [id]),
+    db.query(`select count(*)::int as n from piezas where pieza_padre_id = $1 and not vigente and estado = 'borrador'`, [id]),
   ]);
+  const vigente: boolean = p.vigente ?? true;
+  const alternativasPendientes: number = pendientes.rows[0].n;
   const texto: string = p.texto ?? "";
   const { cuerpo, hashtags } = separarHashtags(texto);
   const programada: Date | null = p.programada_para;
-  const puede = (a: Accion) => TRANSICIONES[a].desde.includes(p.estado);
+  // Una alternativa sin elegir (o descartada al elegir otra) no se toca: se elige en la comparación.
+  const puede = (a: Accion) => vigente && TRANSICIONES[a].desde.includes(p.estado);
   return {
     id: p.id,
     estado: p.estado,
@@ -254,13 +268,19 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
     limite_texto: p.red === "google_business" ? LIMITE_TEXTO_GOOGLE : LIMITE_TEXTO,
     redes_activas: redes.rows,
     historial: historial.rows.map((h) => ({ ...h, creada_en: new Date(h.creada_en).toISOString() })),
+    version: p.version ?? 1,
+    vigente,
+    cambio: p.cambio ?? null,
+    alternativas_pendientes: alternativasPendientes,
+    comparar_con: !vigente && p.estado === "borrador" ? p.pieza_padre_id : null,
     acciones: {
+      pedir_alternativas: vigente && p.estado === "borrador" && !alternativasPendientes,
       aprobar: puede("aprobar"),
       volver_a_borrador:
         puede("volver_a_borrador") && !!programada && programada.getTime() - ahora.getTime() > MARGEN_VOLVER_MS,
       descartar: puede("descartar"),
       recuperar: puede("recuperar"),
-      editar: EDITABLES.includes(p.estado),
+      editar: vigente && EDITABLES.includes(p.estado),
       reintentar: puede("reintentar"),
       // Solo tiene sentido en las redes que publican solas y si todavía no va a mano.
       a_paquete: puede("a_paquete") && p.publica_auto && !p.manual && ["instagram", "facebook"].includes(p.red),
@@ -270,7 +290,7 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
 
 // ---------- Cambios ----------
 
-async function enTransaccion<T>(db: pg.Pool, trabajo: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+export async function enTransaccion<T>(db: pg.Pool, trabajo: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const c = await db.connect();
   try {
     await c.query("begin");
@@ -297,12 +317,15 @@ interface FilaBloqueada {
 async function bloquear(c: pg.PoolClient, id: string): Promise<FilaBloqueada> {
   idValido(id);
   const { rows } = await c.query(
-    `select p.id, p.estado, p.texto, p.programada_para, p.cuenta_social_id, c.red
+    `select p.id, p.estado, p.texto, p.programada_para, p.cuenta_social_id, p.vigente, c.red
        from piezas p join cuentas_sociales c on c.id = p.cuenta_social_id
       where p.id = $1 for update of p`,
     [id],
   );
   if (!rows[0]) throw new ErrorApi(404, "PIEZA_NO_EXISTE", "Esa pieza no existe.");
+  if (rows[0].vigente === false) {
+    throw new ErrorApi(409, "NO_VIGENTE", "Esta es una alternativa sin elegir o una versión anterior: elígela desde la comparación.");
+  }
   return rows[0];
 }
 
@@ -313,11 +336,11 @@ function exigirTransicion(p: FilaBloqueada, accion: Accion) {
   }
 }
 
-async function registrar(c: pg.PoolClient, id: string, accion: string, comentario: string | null = null) {
+export async function registrar(c: pg.PoolClient, id: string, accion: string, comentario: string | null = null) {
   await c.query(`insert into aprobaciones (pieza_id, accion, comentario) values ($1, $2, $3)`, [id, accion, comentario]);
 }
 
-function horaFutura(valor: unknown, ahora: Date): Date {
+export function horaFutura(valor: unknown, ahora: Date): Date {
   const d = typeof valor === "string" ? new Date(valor) : null;
   if (!d || Number.isNaN(d.getTime())) throw new ErrorApi(400, "HORA_INVALIDA", "La hora no es válida.");
   if (d.getTime() <= ahora.getTime()) throw new ErrorApi(400, "HORA_PASADA", "La hora tiene que ser futura.");
@@ -455,7 +478,7 @@ export async function aprobarLote(db: pg.Pool, cuerpo: { desde?: unknown; hasta?
     const reglas = await reglasEstilo(c);
     const { rows } = await c.query(
       `select id, texto, programada_para, alerta from piezas
-        where estado = 'borrador'
+        where estado = 'borrador' and vigente
           and (programada_para at time zone 'America/Lima')::date between $1::date and $2::date
         order by programada_para
         for update`,

@@ -46,13 +46,14 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
     if (!UUID.test(piezaId)) throw new Error('Falta PIEZA_ID o no es válido.');
     if (!(parte in PARTES)) throw new Error('PARTE debe ser voz, musica o montaje.');
 
-    const { rows } = await db.query(`select id, idea, formato, estado, guion_video, prompt_imagen from piezas where id = $1`, [piezaId]);
+    const { rows } = await db.query(`select id, idea, formato, estado, guion_video, prompt_imagen, medios_de from piezas where id = $1`, [piezaId]);
     const pieza = rows[0];
     if (!pieza) throw new Error('La pieza no existe.');
     if (pieza.estado !== 'borrador') throw new Error('Solo se rehace el video de una pieza en borrador.');
     const { rows: ultimos } = await db.query(
-      `select edl from montajes where pieza_id = $1 and estado in ('ok', 'error') order by creado_en desc limit 1`,
-      [piezaId],
+      `select edl from montajes where pieza_id = any($1::uuid[]) and estado in ('ok', 'error') order by creado_en desc limit 1`,
+      // Una alternativa que copió el video usa el montaje de la pieza de origen (D143).
+      [[piezaId, pieza.medios_de ?? piezaId]],
     );
     if (!ultimos[0]) throw new Error('Esta pieza todavía no tiene un video montado.');
     const edl = ultimos[0].edl as Edl;

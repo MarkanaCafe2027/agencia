@@ -53,7 +53,7 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
        select
          (select count(*) from piezas) > 0 as hay_plan,
          (select count(*) from piezas, semana
-            where estado = 'borrador'
+            where estado = 'borrador' and vigente
               and coalesce(programada_para, creada_en) >= semana.inicio
               and coalesce(programada_para, creada_en) < semana.inicio + interval '14 days')::int as por_revisar,
          (select count(*) from piezas p join cuentas_sociales c on c.id = p.cuenta_social_id

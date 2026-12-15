@@ -1,6 +1,6 @@
 // Despacha una tarea. plan_semanal se construye en C1b, publicar en D2a, metricas en D2c y
 // pieza_foto (una foto tal cual, HU-21) en E2d; montaje (rehacer partes del video, HU-23) y
-// muestra_voz (HU-31) en E3b.
+// muestra_voz (HU-31) en E3b; rehacer (alternativas con tu feedback, HU-12) en F3c.
 
 import { opcionesMetricasDesdeEntorno, recogerMetricas } from './metricas.js';
 import { rehacerMontaje } from './montaje.js';
@@ -8,6 +8,7 @@ import { muestraDeVoz } from './muestra-voz.js';
 import { piezaConFoto } from './pieza-foto.js';
 import { planSemanal } from './plan-semanal.js';
 import { opcionesDesdeEntorno, publicar } from './publicador.js';
+import { rehacer } from './rehacer.js';
 import { MARCAS, TAREAS, type Dependencias, type Marca, type Tarea } from './tipos.js';
 
 export class ErrorTarea extends Error {
@@ -55,6 +56,10 @@ export async function ejecutarTarea(tarea: Tarea, deps: Dependencias): Promise<b
     }
     case 'muestra_voz': {
       const r = await muestraDeVoz(deps);
+      return r.estado === 'ok';
+    }
+    case 'rehacer': {
+      const r = await rehacer(deps);
       return r.estado === 'ok';
     }
     case 'metricas': {

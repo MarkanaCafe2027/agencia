@@ -31,18 +31,27 @@ export function protocoloEquipo(especialistas: ConfigAgente[]): string {
   ].join('\n');
 }
 
-/** Corre al Director hasta que entregue un plan válido. Lanza ErrorPlan si no lo logra. */
-export async function correrDirector(
+/** Lo que devuelve un validador de la respuesta final del Director. */
+export type Validacion<T> = { ok: true; valor: T } | { ok: false; error: string };
+
+/**
+ * Conversación del Director con su equipo hasta que su respuesta final pase `validar`.
+ * `permitidos` limita los especialistas que puede llamar (modo rehacer, HU-12: solo los de lo
+ * marcado). `que` nombra la respuesta en los mensajes de corrección («el plan», «las alternativas»).
+ */
+export async function conversarDirector<T>(
   deps: Dependencias,
   ejecucionId: string,
   agentes: Map<string, ConfigAgente>,
   pedido: string,
-  hoy: string,
-  fechas: FechaObligatoria[] = [],
-): Promise<Plan> {
+  validar: (json: unknown) => Validacion<T>,
+  { permitidos, que = 'el plan' }: { permitidos?: string[]; que?: string } = {},
+): Promise<T> {
   const director = agentes.get('director');
   if (!director) throw new ErrorPlan('El Director no está activo en agente_config.');
-  const especialistas = [...agentes.values()].filter((a) => a.rol === 'especialista');
+  const especialistas = [...agentes.values()].filter(
+    (a) => a.rol === 'especialista' && (!permitidos || permitidos.includes(a.clave)),
+  );
   const conProtocolo: ConfigAgente = { ...director, skill: `${director.skill}\n\n${protocoloEquipo(especialistas)}` };
 
   const mensajes: Mensaje[] = [{ rol: 'user', contenido: pedido }];
@@ -65,8 +74,8 @@ export async function correrDirector(
 
     const llamada = (json as any)?.llamar;
     if (llamada) {
-      const especialista = agentes.get(String(llamada.agente));
-      if (!especialista || especialista.rol !== 'especialista' || !llamada.tarea) {
+      const especialista = especialistas.find((e) => e.clave === String(llamada.agente));
+      if (!especialista || !llamada.tarea) {
         mensajes.push({
           rol: 'user',
           contenido: `No puedo encargar eso: "${llamada.agente}" no es un especialista disponible o falta la tarea.`,
@@ -83,13 +92,28 @@ export async function correrDirector(
       continue;
     }
 
-    const r = validarPlan(json, hoy, { fechas });
-    if (r.ok) return r.plan;
+    const r = validar(json);
+    if (r.ok) return r.valor;
     if (++invalidos >= 2) throw new ErrorPlan(`El Director devolvió un JSON inválido dos veces: ${r.error}`);
     mensajes.push({
       rol: 'user',
-      contenido: `El plan no cumple el formato: ${r.error}. Corrígelo y responde solo el JSON del plan.`,
+      contenido: `${que[0].toUpperCase()}${que.slice(1)} no cumple el formato: ${r.error}. Corrígelo y responde solo el JSON.`,
     });
   }
-  throw new ErrorPlan(`El Director no entregó el plan en ${MAX_TURNOS_DIRECTOR} turnos.`);
+  throw new ErrorPlan(`El Director no entregó ${que} en ${MAX_TURNOS_DIRECTOR} turnos.`);
+}
+
+/** Corre al Director hasta que entregue un plan válido. Lanza ErrorPlan si no lo logra. */
+export async function correrDirector(
+  deps: Dependencias,
+  ejecucionId: string,
+  agentes: Map<string, ConfigAgente>,
+  pedido: string,
+  hoy: string,
+  fechas: FechaObligatoria[] = [],
+): Promise<Plan> {
+  return conversarDirector<Plan>(deps, ejecucionId, agentes, pedido, (json) => {
+    const r = validarPlan(json, hoy, { fechas });
+    return r.ok ? { ok: true, valor: r.plan } : r;
+  });
 }

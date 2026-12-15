@@ -76,17 +76,20 @@ function lineasDelGuion(audio: Record<string, any>, guion: Record<string, any>) 
 export async function mediosDePieza(db: pg.Pool, marca: Marca, id: string, ahora = Date.now()): Promise<MediosPieza> {
   idValido(id);
   const { rows } = await db.query(
-    `select estado, archivo, modo_fuente, etiqueta_ia, guion_video from piezas where id = $1`,
+    `select estado, archivo, modo_fuente, etiqueta_ia, guion_video, medios_de from piezas where id = $1`,
     [id],
   );
   const p = rows[0];
   if (!p) throw new ErrorApi(404, "PIEZA_NO_EXISTE", "Esa pieza no existe.");
+  // D143: una alternativa que copió los medios de otra versión los lee de esa pieza; sus montajes
+  // propios (si la volvieron a montar) van primero por fecha.
+  const fuente: string = p.medios_de ?? id;
   const [imagenes, montajes, voces] = await Promise.all([
-    db.query(`select archivo from medios_generados where pieza_id = $1 and tipo = 'imagen' and estado = 'ok' and archivo is not null order by creado_en, id`, [id]),
+    db.query(`select archivo from medios_generados where pieza_id = $1 and tipo = 'imagen' and estado = 'ok' and archivo is not null order by creado_en, id`, [fuente]),
     db.query(
       `select estado, archivo_final, subtitulos, duracion_s::float8 as duracion_s, lufs::float8 as lufs, alerta, error, origen, edl, creado_en
-         from montajes where pieza_id = $1 order by creado_en desc limit 5`,
-      [id],
+         from montajes where pieza_id = any($1::uuid[]) order by creado_en desc limit 5`,
+      [[id, fuente]],
     ),
     db.query(`select clave, descripcion from voces`),
   ]);
@@ -179,10 +182,13 @@ export async function pedirMontaje(
   idValido(id);
   const parte = cuerpo.parte as Parte;
   if (!PARTES.includes(parte)) throw new ErrorApi(400, "DATOS_INVALIDOS", "La parte debe ser voz, musica o montaje.");
-  const { rows } = await db.query(`select estado from piezas where id = $1`, [id]);
+  const { rows } = await db.query(`select estado, medios_de from piezas where id = $1`, [id]);
   if (!rows[0]) throw new ErrorApi(404, "PIEZA_NO_EXISTE", "Esa pieza no existe.");
   if (rows[0].estado !== "borrador") throw new ErrorApi(409, "PIEZA_NO_EDITABLE", "Solo se rehace el video de una pieza en borrador.");
-  const { rows: m } = await db.query(`select estado, creado_en from montajes where pieza_id = $1 order by creado_en desc limit 1`, [id]);
+  const { rows: m } = await db.query(
+    `select estado, creado_en from montajes where pieza_id = any($1::uuid[]) order by creado_en desc limit 1`,
+    [[id, rows[0].medios_de ?? id]],
+  );
   if (!m[0]) throw new ErrorApi(409, "SIN_MONTAJE", "Esta pieza todavía no tiene un video montado.");
   if (m[0].estado === "renderizando" && ahora - new Date(m[0].creado_en).getTime() <= MINUTOS_MONTAJE_CAIDO * 60_000) {
     throw new ErrorApi(409, "MONTAJE_EN_CURSO", "El video ya se está montando. Espera a que termine.");
