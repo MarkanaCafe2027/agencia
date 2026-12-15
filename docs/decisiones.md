@@ -750,3 +750,11 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - `test/infra.test.ts`: 20 y 21 con el `gcloud` y el `psql` falsos, incluida una fuga por cada prueba; 07 con `SOLO`, y `MARCAS_ACTIVAS` con comas.
     - Panel: `test/db/i1.test.ts` recorre todas las rutas `/api/{marca}/...` con cada método: las de Ajustes funcionan con la consultora apagada y el resto responde 423. También la ficha (CA1), sus validaciones, Redes y `MARCAS_ACTIVAS`; además `test/unidad/marcas-activas.test.ts` y `e2e/i1.spec.ts` a 1440 y 390 px.
     - Worker: `test/db/apagada.test.ts`, con las 8 tareas en la consultora apagada.
+
+- **D151. Rehacer secretos malogrados (`infra/15_rehacer_secretos.sh`).** Pedido del dueño: los secretos de Facebook y FLUX quedaron malogrados.
+  - Recibe los nombres como argumentos y solo acepta secretos de `07_secretos.sh`. Las claves de la base no se rehacen aquí: si se borraran, el secreto y el usuario de Postgres quedarían distintos. Esas van con `08_db_scripts.sh` y `REEMPLAZAR=1`.
+  - Revisa todos los nombres antes de borrar nada. Pide «sí» por cada uno, borra el secreto con todas sus versiones, pide la clave nueva dos veces sin mostrarla (viaja por stdin) y le da acceso solo al worker de su marca. Si el secreto no existía, solo lo crea.
+  - Guarda con `REEMPLAZAR=1`, así la clave nueva queda como `latest` aunque el borrado tarde en notarse.
+  - Los trabajos leen `:latest` en cada ejecución: no hace falta volver a desplegarlos. Si el secreto de Instagram o Facebook no existía cuando corriste `10_jobs.sh`, vuelve a correr `10_jobs.sh` para que los trabajos lo reciban.
+  - Pruebas en `test/infra.test.ts`: el orden borrar → crear, las claves solo por stdin, el lector único, el «no» que no toca nada y los nombres que no acepta.
+

@@ -128,6 +128,7 @@ Los scripts de `infra/` crean todo en Google Cloud. Córrelos desde la raíz del
 | `12_scheduler.sh` | 13.5, 13.6 | Los 4 horarios en hora de Lima |
 | `13_verificar.sh` | 13 | «Listo cuando» de 13.1 a 13.6 |
 | `14_referencias.sh` | 13.7 | Sube el libro de marca al bucket y registra las referencias |
+| `15_rehacer_secretos.sh` | — | Borra y vuelve a crear secretos de servicios externos malogrados, por nombre: `bash infra/15_rehacer_secretos.sh markana-facebook markana-flux-key` (D151) |
 | `20_consultora.sh` | 14.1 | Consultora preparada pero apagada: secretos de relleno (solo si faltan) y sus 3 trabajos, sin horarios (D150) |
 | `21_aislamiento.sh` | 14.2 | Las 4 pruebas de aislamiento y el «Listo cuando» del 14.1. Repítela al activar la consultora |
 

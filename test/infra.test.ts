@@ -76,9 +76,13 @@ afterAll(() => {
 });
 
 let corrida = 0;
-function correr(script: string, opciones: { existen?: string; fallan?: string; entrada?: string; env?: Record<string, string> } = {}) {
+function correr(
+  script: string,
+  opciones: { existen?: string; fallan?: string; entrada?: string; env?: Record<string, string> } = {},
+  argumentos: string[] = script === '15_rehacer_secretos.sh' ? ['markana-facebook', 'markana-flux-key'] : [],
+) {
   const registro = join(dir, `registro-${++corrida}`);
-  const r = spawnSync('bash', [join(INFRA, script)], {
+  const r = spawnSync('bash', [join(INFRA, script), ...argumentos], {
     input: opciones.entrada ?? '',
     encoding: 'utf8',
     env: {
@@ -272,6 +276,44 @@ describe('scripts de infra/', () => {
     expect(h[2]).toContain(`--schedule=${horarios.publicar}`);
     expect(h[3]).toContain(`--schedule=${horarios.tendencias}`);
     expect(crea(correr('12_scheduler.sh', { existen: 'scheduler jobs describe' }).llamadas)).toEqual([]);
+  });
+});
+
+describe('15_rehacer_secretos.sh (D151)', () => {
+  it('borra y vuelve a crear los que pides, con la clave por stdin y solo su worker como lector', () => {
+    const entrada = ['sí', 'fb-nuevo', 'fb-nuevo', 'sí', 'flux-nuevo', 'flux-nuevo'].join('\n') + '\n';
+    const r = correr('15_rehacer_secretos.sh', { existen: 'secrets describe markana-(facebook|flux-key)', entrada, env: {} });
+    expect(r.status, r.stderr).toBe(0);
+    // gcloud falso: tras borrar sigue diciendo que existe, así que guardar_secreto agrega una versión;
+    // en la nube el secreto ya no existe y lo crea. Lo que importa: borra primero y la clave va por stdin.
+    const orden = r.llamadas.filter((l) => /secrets (delete|create|versions add|add-iam-policy-binding)/.test(l)).map((l) => l.split(' ').slice(2, 5).join(' '));
+    expect(orden[0]).toBe('secrets delete markana-facebook');
+    expect(orden.filter((l) => l.startsWith('secrets delete'))).toEqual(['secrets delete markana-facebook', 'secrets delete markana-flux-key']);
+    expect(r.stdin.split('\n').filter(Boolean)).toEqual(['fb-nuevo', 'flux-nuevo']);
+    for (const v of ['fb-nuevo', 'flux-nuevo']) expect(r.llamadas.join('\n')).not.toContain(v);
+    for (const l of r.llamadas.filter((l) => l.includes('secrets add-iam-policy-binding'))) {
+      expect(l).toMatch(/serviceAccount:sa-worker-markana@p\.iam\.gserviceaccount\.com --role=roles\/secretmanager\.secretAccessor/);
+    }
+  });
+
+  it('si no existe, solo lo crea; si no confirmas, no lo toca', () => {
+    const nuevo = correr('15_rehacer_secretos.sh', { entrada: 'x1\nx1\n', env: {} , existen: '' }, ['markana-facebook']);
+    expect(nuevo.status, nuevo.stderr).toBe(0);
+    expect(nuevo.llamadas.some((l) => l.includes('secrets delete'))).toBe(false);
+    expect(crea(nuevo.llamadas).map((l) => l.split(' ')[4])).toEqual(['markana-facebook']);
+
+    const no = correr('15_rehacer_secretos.sh', { existen: 'secrets describe markana-facebook', entrada: 'no\n' }, ['markana-facebook']);
+    expect(no.status).toBe(0);
+    expect(no.llamadas.some((l) => /secrets (delete|create|versions add)/.test(l))).toBe(false);
+    expect(no.stdout).toContain('markana-facebook: no se tocó');
+  });
+
+  it('no acepta las claves de la base ni nombres sueltos, y no borra nada', () => {
+    for (const malo of [['markana-db-worker'], ['markana-facebook', 'otra-cosa'], []]) {
+      const r = correr('15_rehacer_secretos.sh', { existen: 'secrets describe' }, malo);
+      expect(r.status, malo.join(' ')).not.toBe(0);
+      expect(r.llamadas.some((l) => l.includes('secrets delete'))).toBe(false);
+    }
   });
 });
 
