@@ -1,6 +1,7 @@
 # Despliegue automático (13.4, D149): corre con cada push a main desde el activador de Cloud
 # Build, con la cuenta sa-cloudbuild. Si npm audit encuentra algo alto o crítico, se detiene y
-# no despliega nada. Actualiza el panel y los 5 trabajos de Markana (corrección 7).
+# no despliega nada. Actualiza el panel, los 5 trabajos de Markana (corrección 7) y los 3 de la
+# consultora (Paso 14.1, D150), aunque esté apagada.
 steps:
   - id: auditoria
     name: node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
@@ -36,12 +37,14 @@ steps:
         set -euo pipefail
         gcloud run deploy panel --region=${_REGION} --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/agencia/panel:$SHORT_SHA
         for j in ${_TRABAJOS}; do
+          # Un trabajo que todavía no se creó (20_consultora.sh) no detiene el despliegue.
+          if ! gcloud run jobs describe "$$j" --region=${_REGION} >/dev/null 2>&1; then echo "Falta $$j: se salta"; continue; fi
           gcloud run jobs update "$$j" --region=${_REGION} --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/agencia/worker:$SHORT_SHA
         done
 
 substitutions:
   _REGION: southamerica-west1
-  _TRABAJOS: markana-plan markana-metricas markana-publicar markana-tendencias markana-rehacer
+  _TRABAJOS: markana-plan markana-metricas markana-publicar markana-tendencias markana-rehacer consultora-plan consultora-metricas consultora-publicar
 
 options:
   logging: CLOUD_LOGGING_ONLY

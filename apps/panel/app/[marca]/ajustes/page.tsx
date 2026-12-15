@@ -1,9 +1,12 @@
 // Ajustes queda fuera del grupo (activa): se abre aunque la marca esté apagada (HU-34).
 // Público (HU-16), Calendario (HU-17), Temas vetados (HU-19), Preferencias (HU-15), Medios (HU-29), Voces (HU-31),
-// Estilo (HU-30) y Agentes y modelos (HU-28). La ficha de la marca y las redes llegan en sus bloques.
+// Estilo (HU-30) y Agentes y modelos (HU-28). Marca y Redes (HU-34, D150): la ficha se llena con la
+// marca apagada y el interruptor «Activar marca» solo muestra los pasos para encenderla.
 
 import { notFound } from "next/navigation";
 import { AgentesYModelos } from "@/components/ajustes/agentes";
+import { FichaMarca } from "@/components/ajustes/marca";
+import { Redes } from "@/components/ajustes/redes";
 import { Calendario } from "@/components/ajustes/calendario";
 import { Publico } from "@/components/ajustes/publico";
 import { Preferencias } from "@/components/ajustes/preferencias";
@@ -16,12 +19,14 @@ import { listarDistritos, listarFechas, listarTemas } from "@/lib/contexto";
 import { fechaLima } from "@/lib/hora";
 import { db } from "@/lib/db";
 import { leerEstilo } from "@/lib/estilo";
+import { leerFicha, listarRedes } from "@/lib/ficha";
 import { esMarca } from "@/lib/marcas";
 import { listarMedios } from "@/lib/medios";
 import { listarPreferencias } from "@/lib/preferencias";
 import { listarVoces } from "@/lib/voces";
 
 const SECCIONES = [
+  { id: "marca", nombre: "Marca" },
   { id: "publico", nombre: "Público" },
   { id: "calendario", nombre: "Calendario" },
   { id: "temas", nombre: "Temas vetados" },
@@ -30,6 +35,7 @@ const SECCIONES = [
   { id: "voces", nombre: "Voces" },
   { id: "estilo", nombre: "Estilo" },
   { id: "agentes", nombre: "Agentes y modelos" },
+  { id: "redes", nombre: "Redes" },
 ];
 
 export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">) {
@@ -39,15 +45,15 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
   const mes = fechaLima(new Date()).slice(0, 7);
   const [anio, numMes] = mes.split("-").map(Number);
   const finMes = `${mes}-${String(new Date(Date.UTC(anio, numMes, 0)).getUTCDate()).padStart(2, "0")}`;
-  const [{ agentes, modelos }, medios, estilo, voces, distritos, fechas, temas, preferencias] = await Promise.all([
+  const [{ agentes, modelos }, medios, estilo, voces, distritos, fechas, temas, preferencias, ficha, redes] = await Promise.all([
     listarAgentes(pool), listarMedios(pool), leerEstilo(pool), listarVoces(pool, marca),
     listarDistritos(pool), listarFechas(pool, `${mes}-01`, finMes), listarTemas(pool), listarPreferencias(pool),
+    leerFicha(pool, marca), listarRedes(pool),
   ]);
 
   return (
     <div data-testid="ajustes">
       <h1 className="text-3xl">Ajustes</h1>
-      <p className="mt-1 text-sm text-gris">La ficha de la marca y las redes se suman en los próximos bloques.</p>
       <nav aria-label="Secciones de Ajustes" className="mt-4 flex flex-wrap gap-2">
         {SECCIONES.map((s) => (
           <a key={s.id} href={`#${s.id}`} className="rounded-full border-2 border-negro px-3 py-1 text-sm">
@@ -55,7 +61,10 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
           </a>
         ))}
       </nav>
-      <div id="publico" className="mt-8 scroll-mt-4">
+      <div id="marca" className="mt-8 scroll-mt-4">
+        <FichaMarca marca={marca} inicial={ficha} />
+      </div>
+      <div id="publico" className="mt-10 scroll-mt-4">
         <Publico marca={marca} inicial={distritos} />
       </div>
       <div id="calendario" className="mt-10 scroll-mt-4">
@@ -78,6 +87,9 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
       </div>
       <div id="agentes" className="mt-10 scroll-mt-4">
         <AgentesYModelos marca={marca} agentes={agentes} modelos={modelos} />
+      </div>
+      <div id="redes" className="mt-10 scroll-mt-4">
+        <Redes redes={redes} />
       </div>
     </div>
   );

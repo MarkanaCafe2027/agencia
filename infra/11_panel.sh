@@ -20,17 +20,19 @@ asegurar_imagenes
 SECRETOS="DB_PASS_PANEL_MARKANA=markana-db-panel:latest"
 existe secrets describe consultora-db-panel && SECRETOS+=",DB_PASS_PANEL_CONSULTORA=consultora-db-panel:latest"
 
-ENV="AUTH_MODO=iap,LANZADOR=cloudrun,ALMACENAMIENTO=gcs"
-ENV+=",DB_HOST=/cloudsql/$CONEXION_SQL,GOOGLE_CLOUD_PROJECT=$PROYECTO,REGION=$REGION"
-ENV+=",BUCKET_MARKANA=$(bucket markana),BUCKET_CONSULTORA=$(bucket consultora)"
-ENV+=",CORREO_DUENO=$CORREO_DUENO,IAP_AUDIENCE=/projects/$NUMERO/locations/$REGION/services/panel"
+# Separadas con «;» (el ^;^ de gcloud): MARCAS_ACTIVAS lleva comas. Solo las marcas de esa lista
+# están encendidas en el panel; las demás solo dejan usar Ajustes (Paso 14.1, D150).
+ENV="AUTH_MODO=iap;LANZADOR=cloudrun;ALMACENAMIENTO=gcs;MARCAS_ACTIVAS=${MARCAS_ACTIVAS// /,}"
+ENV+=";DB_HOST=/cloudsql/$CONEXION_SQL;GOOGLE_CLOUD_PROJECT=$PROYECTO;REGION=$REGION"
+ENV+=";BUCKET_MARKANA=$(bucket markana);BUCKET_CONSULTORA=$(bucket consultora)"
+ENV+=";CORREO_DUENO=$CORREO_DUENO;IAP_AUDIENCE=/projects/$NUMERO/locations/$REGION/services/panel"
 
 paso "Servicio panel"
 g run deploy panel --region="$REGION" \
   --image="$REPO/panel:$ETIQUETA" \
   --service-account="$(sa sa-panel)" \
   --add-cloudsql-instances="$CONEXION_SQL" \
-  --set-env-vars="$ENV" \
+  --set-env-vars="^;^$ENV" \
   --set-secrets="$SECRETOS" \
   --memory=1Gi --min-instances=0 --max-instances=2 --timeout=3600 \
   --no-allow-unauthenticated --iap >/dev/null

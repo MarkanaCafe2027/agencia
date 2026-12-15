@@ -37,8 +37,20 @@ export function leerTarea(valor: string | undefined): Tarea {
   return valor as Tarea;
 }
 
+/**
+ * Una marca apagada (marca.reglas->>'activa' = 'false', como la consultora) no corre ninguna
+ * tarea: falla con MARCA_APAGADA antes de tocar nada (Paso 14.2, D150).
+ */
+export async function exigirMarcaEncendida(tarea: Tarea, deps: Dependencias): Promise<void> {
+  const { rows } = await deps.db.query(`select coalesce((reglas->>'activa')::boolean, true) as activa from marca`);
+  if (rows[0] && rows[0].activa === false) {
+    throw new ErrorTarea('MARCA_APAGADA', `La marca ${deps.marca} está apagada: ${tarea} no corre (Paso 14).`);
+  }
+}
+
 /** Devuelve true si la tarea terminó bien (o se omitió a propósito). */
 export async function ejecutarTarea(tarea: Tarea, deps: Dependencias): Promise<boolean> {
+  await exigirMarcaEncendida(tarea, deps);
   switch (tarea) {
     case 'plan_semanal': {
       const r = await planSemanal(deps);

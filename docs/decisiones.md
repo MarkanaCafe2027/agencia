@@ -39,6 +39,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | 2d8ae87 |
 | G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | 0ce16a1 |
 | H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | dacf286 |
+| I1 | Consultora preparada pero apagada (Paso 14, HU-34, D150): `infra/20_consultora.sh`, `infra/21_aislamiento.sh`, `MARCAS_ACTIVAS`, Ajustes › Marca y Redes | Hecho el 2026-12-15. `docker compose build panel worker-markana`; en la nube, `20_consultora.sh`, `11_panel.sh` (para `MARCAS_ACTIVAS`) y `21_aislamiento.sh` | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -70,6 +71,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
 | G2: `docker compose build --no-cache` (aquí npm no puede bajar paquetes dentro de la construcción y Debian no está en la red permitida) y `trivy image --severity HIGH,CRITICAL --ignore-unfixed` de `agencia-worker-markana`, `agencia-panel` y `agencia-programador`: sin altas ni críticas con arreglo. Marcar en la pestaña Historias de usuario los criterios de prioridad Alta que ya pasan (10.2) | G2 (D147) | Tú |
 | H2-H3: con el proyecto creado (H1), correr `infra/01` a `09`, `99_verificar.sh`, `10` a `12`, `13_verificar.sh` y `14_referencias.sh` (README, sección «Nube»). Escribir las claves cuando las pidan. En la consola: el activador de Cloud Build sobre `main` con la cuenta `sa-cloudbuild` (13.4), la alerta `trabajo-fallido` (11.9) y la pantalla de consentimiento de IAP si la pide (13.3) | H2-H3 (D148, D149) | Tú + Chrome |
+| I1: en la nube, después de H2-H3, `PROYECTO=… bash infra/20_consultora.sh`, otra vez `11_panel.sh` (para que el panel reciba `MARCAS_ACTIVAS=markana`) y `21_aislamiento.sh`. La prueba 3 necesita que tu cuenta pueda actuar como `sa-worker-markana` (el script da el comando si falta). En local: `docker compose build panel worker-markana` y revisar Ajustes › Marca y Redes en la consultora | I1 (D150) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -718,3 +720,33 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - `worker_markana` no puede conectarse a `consultora`, ni crear roles, ni leer `control`.
     - `panel_markana` no puede borrar piezas (las pruebas del 12.4).
   - Los scripts también pasan `bash -n` y `shellcheck`. Al probarlos apareció un error, ya corregido: en `07_secretos.sh`, `read -s` leía de la lista de secretos en vez del teclado. Ahora la lista va por el descriptor 3.
+
+- **D150. La consultora preparada pero apagada (Paso 14, HU-34).**
+  - **Selector y `MARCAS_ACTIVAS`.** El plan (14.1) dice que el selector solo muestra las marcas de `MARCAS_ACTIVAS`. Pero HU-34 y el manual piden que la consultora aparezca con «Apagada» y deje usar Ajustes, para llenarla sin activarla. Si se ocultara, no habría forma de llenarla desde el panel. Por eso:
+    - una marca fuera de `MARCAS_ACTIVAS` cuenta como apagada, igual que con `marca.reglas.activa = false`;
+    - sale en el selector con «Apagada», solo deja usar Ajustes y el resto de su API responde 423 `MARCA_APAGADA` (HU-34 CA3);
+    - sin la variable (en local) no limita nada y manda la base.
+    - `11_panel.sh` vuelve a pasar `MARCAS_ACTIVAS` (con comas; la lista de `--set-env-vars` va separada con `^;^`). `config.sh` la acepta con comas o espacios.
+  - **Ajustes › Marca (nuevo).** Propuesta, público y tono, hasta 2,000 caracteres cada uno; un texto vacío borra el campo. `PATCH /api/{marca}/marca` rechaza cualquier otro campo (nombre, color o `activa`): 400 `DATOS_INVALIDOS`. Se guarda en la base de la marca aunque esté apagada (CA1).
+    - El interruptor «Activar marca» no enciende nada: abre la lista de los 7 pasos del plan («Cuando quieras activar la consultora»). Con la marca encendida queda marcado y bloqueado.
+    - Productos y reglas (JSON) siguen sin pantalla: se cargan por SQL (los productos con precio, en I0).
+  - **Ajustes › Redes (nuevo, solo lectura).** Las cuentas de `cuentas_sociales`: red, handle, si publica sola o va como paquete y si está activa. Agregar o cambiar cuentas sigue siendo por SQL. Los tokens viven en Secret Manager, nunca en el panel.
+  - **Ajustes › Voces con la marca apagada.** Antes respondía 423 aunque Voces es de Ajustes. Ahora `GET /voces` y `PATCH /voces/{clave}` funcionan apagada. La muestra de voz sigue en 423: la genera el worker, y una marca apagada no corre tareas.
+  - **El worker no corre nada con la marca apagada.** `ejecutarTarea` lee `marca.reglas.activa` y, si es `false`, falla con `MARCA_APAGADA` antes de tocar nada. Así la prueba 1 del 14.2 (`gcloud run jobs execute consultora-plan`) falla siempre y no crea nada, en ninguna base.
+  - **`infra/20_consultora.sh` (14.1).**
+    - Secretos `consultora-db-worker`, `consultora-db-panel` y `consultora-opencode-key` con un relleno aleatorio (`relleno-` y 24 hexadecimales), solo si faltan: si 07 u 08 ya guardaron uno real, no lo toca. Cada uno lo lee solo su cuenta (`sa-worker-consultora`, o `sa-panel` para `db-panel`). El relleno viaja por stdin.
+    - Trabajos `consultora-plan`, `consultora-metricas` y `consultora-publicar`, como los de Markana, con `sa-worker-consultora`, su base, su bucket, sus 2 secretos y `PUBLICAR_REAL=false`.
+    - Sin programaciones y sin permisos para lanzarlos: ni `sa-scheduler` ni `sa-panel`. Al activar la consultora se agregan (y faltarían sus trabajos `tendencias` y `rehacer`, que el Paso 14 no crea).
+    - `08_db_scripts.sh` ahora guarda siempre la clave que acaba de poner en la base (aunque el secreto exista con el relleno). `07_secretos.sh` acepta `SOLO=consultora` para cambiar solo esa clave.
+  - **`cloudbuild.yaml`.** El bucle actualiza también los 3 trabajos de la consultora. Si un trabajo todavía no existe, lo salta y avisa, en vez de detener el despliegue.
+  - **`infra/21_aislamiento.sh` (14.2).** Solo lee, salvo la prueba 1. Revisa:
+    - el «Listo cuando» del 14.1: los 3 trabajos existen y Cloud Scheduler no tiene nada de la consultora;
+    - prueba 1: ejecuta `consultora-plan --wait` y compara las ejecuciones y piezas de `markana` antes y después;
+    - prueba 2: `worker_markana` entra a `markana` (control) y no a `consultora` (permiso denegado). Su clave sale de Secret Manager y viaja en una variable de entorno, nunca como argumento;
+    - prueba 3: actuando como `sa-worker-markana`, lee `markana-opencode-key` (control) y no puede leer ningún `consultora-*`. Si tu cuenta no puede actuar como esa cuenta, lo dice y da el comando para el permiso;
+    - prueba 4: la política de `gs://PROYECTO-consultora` no nombra a `sa-worker-markana`, y esa cuenta no puede listarlo (y sí el suyo).
+    - Sale con 1 si algo falla. Se repite al activar la consultora (paso 7) y en el Paso 15.
+  - **Pruebas.**
+    - `test/infra.test.ts`: 20 y 21 con el `gcloud` y el `psql` falsos, incluida una fuga por cada prueba; 07 con `SOLO`, y `MARCAS_ACTIVAS` con comas.
+    - Panel: `test/db/i1.test.ts` recorre todas las rutas `/api/{marca}/...` con cada método: las de Ajustes funcionan con la consultora apagada y el resto responde 423. También la ficha (CA1), sus validaciones, Redes y `MARCAS_ACTIVAS`; además `test/unidad/marcas-activas.test.ts` y `e2e/i1.spec.ts` a 1440 y 390 px.
+    - Worker: `test/db/apagada.test.ts`, con las 8 tareas en la consultora apagada.

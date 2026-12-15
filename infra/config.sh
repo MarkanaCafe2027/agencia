@@ -17,9 +17,10 @@ REGION="${REGION:-southamerica-west1}"
 INSTANCIA="${INSTANCIA:-agencia-db}"
 CONEXION_SQL="$PROYECTO:$REGION:$INSTANCIA"
 REPO="$REGION-docker.pkg.dev/$PROYECTO/agencia"
-# Solo Markana está activa; la consultora se prepara apagada (Paso 14).
+# Solo Markana está activa; la consultora se prepara apagada (Paso 14). MARCAS_ACTIVAS acepta
+# comas o espacios (markana,consultora); aquí queda con espacios y el panel la recibe con comas.
 MARCAS="markana consultora"
-MARCAS_ACTIVAS="${MARCAS_ACTIVAS:-markana}"
+MARCAS_ACTIVAS="$(tr ',' ' ' <<< "${MARCAS_ACTIVAS:-markana}" | xargs)"
 TRABAJOS="plan metricas publicar tendencias rehacer"
 
 GCLOUD="${GCLOUD:-gcloud}"

@@ -1,5 +1,6 @@
 // POST /api/{marca}/voces/{clave}/muestra (HU-31): la muestra de la voz, en caché o pedida al
-// worker (202 mientras se genera). GET: en qué va.
+// worker (202 mientras se genera). GET: en qué va. Con la marca apagada responde 423: la muestra
+// la genera el worker y una marca apagada no corre tareas (D150).
 import { rutaDeMarca } from "@/lib/api";
 import { db } from "@/lib/db";
 import { estadoMuestra, pedirMuestra } from "@/lib/voces";

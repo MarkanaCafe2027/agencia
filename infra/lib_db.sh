@@ -25,17 +25,25 @@ pedir_clave CLAVE_POSTGRES "Clave de postgres"
 export PGPASSWORD="$CLAVE_POSTGRES"
 export PGOPTIONS="-c client_min_messages=warning"
 
-# psql_nube BASE [opciones]: lee el SQL de la entrada estándar, en una sola transacción.
-# (sslmode=disable es seguro: el proxy ya cifra la conexión hasta Cloud SQL.)
+# _psql CONEXIÓN [opciones]: psql si lo tienes; si no, el del contenedor db de docker compose.
 if command -v psql >/dev/null; then
-  psql_nube() { psql "host=127.0.0.1 port=$PUERTO user=postgres dbname=$1 sslmode=disable" -q -v ON_ERROR_STOP=1 -1 "${@:2}" -f -; }
+  _psql() { psql "$@"; }
 else
   docker compose version >/dev/null 2>&1 || falla "Necesitas psql o Docker (el contenedor db de docker compose)."
-  psql_nube() {
-    (cd "$RAIZ" && docker compose exec -T -e PGPASSWORD -e PGOPTIONS db \
-      psql "host=host.docker.internal port=$PUERTO user=postgres dbname=$1 sslmode=disable" -q -v ON_ERROR_STOP=1 -1 "${@:2}" -f -)
+  _psql() {
+    (cd "$RAIZ" && docker compose exec -T -e PGPASSWORD -e PGOPTIONS db psql "${1/host=127.0.0.1/host=host.docker.internal}" "${@:2}")
   }
 fi
+
+# psql_nube BASE [opciones]: lee el SQL de la entrada estándar, en una sola transacción.
+# (sslmode=disable es seguro: el proxy ya cifra la conexión hasta Cloud SQL.)
+psql_nube() { _psql "host=127.0.0.1 port=$PUERTO user=postgres dbname=$1 sslmode=disable" -q -v ON_ERROR_STOP=1 -1 "${@:2}" -f -; }
+
+# psql_como USUARIO BASE: prueba entrar con otro usuario (21_aislamiento.sh). La clave llega en
+# CLAVE_COMO, nunca como argumento. Devuelve lo que diga psql (salida y errores).
+psql_como() {
+  PGPASSWORD="$CLAVE_COMO" _psql "host=127.0.0.1 port=$PUERTO user=$1 dbname=$2 sslmode=disable" -A -t -c 'select 1' 2>&1
+}
 
 sql_texto() { printf "'%s'" "${1//\'/\'\'}"; }
 

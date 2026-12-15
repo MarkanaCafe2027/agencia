@@ -15,12 +15,17 @@ const SCRIPTS = readdirSync(INFRA).filter((f) => f.endsWith('.sh'));
 
 // gcloud falso: cada llamada es una línea en $REGISTRO; lo que llega por stdin a
 // --data-file=- va a $REGISTRO.stdin. Un `describe` (o lectura) responde «existe» si sus
-// argumentos coinciden con la expresión $EXISTEN.
+// argumentos coinciden con la expresión $EXISTEN. Lo que coincide con $FALLAN responde
+// PERMISSION_DENIED; `scheduler jobs list` responde $PROGRAMAS.
 const GCLOUD = `#!/usr/bin/env bash
 args="$*"
 echo "$args" >> "$REGISTRO"
 if [[ "$args" == *"--data-file=-"* ]]; then cat >> "$REGISTRO.stdin"; echo >> "$REGISTRO.stdin"; fi
+if [ -n "$FALLAN" ] && [[ "$args" =~ $FALLAN ]]; then echo "ERROR: (gcloud) PERMISSION_DENIED: Permission denied" >&2; exit 1; fi
 case "$args" in
+  *"scheduler jobs list"*) printf '%s' "$PROGRAMAS"; exit 0 ;;
+  *"secrets versions access"*) echo valor-secreto; exit 0 ;;
+  *"storage buckets get-iam-policy"*) if [ -n "$MIEMBRO_BUCKET" ]; then echo "{\\"bindings\\": [{\\"members\\": [\\"$MIEMBRO_BUCKET\\"]}]}"; exit 0; fi ;;
   *"projects describe"*) echo 123456; exit 0 ;;
   *"secrets get-iam-policy"*) echo "serviceAccount:sa-worker-markana@p.iam.gserviceaccount.com"; exit 0 ;;
   *"run services describe"*) echo "https://panel-x.a.run.app"; exit 0 ;;
@@ -32,11 +37,18 @@ fi
 exit 0
 `;
 
-// psql falso: anota sus argumentos y el SQL; a las consultas de control responde vacío.
+// psql falso: anota sus argumentos y el SQL; a las consultas responde $PSQL_RESPUESTA (vacío
+// si no hay). Con -c (entrar como otro usuario, 21) responde 1, o permiso denegado si los
+// argumentos coinciden con $PSQL_FALLAN.
 const PSQL = `#!/usr/bin/env bash
 echo "$*" >> "$REGISTRO.psql"
+if [[ " $* " == *" -c "* ]]; then
+  if [ -n "$PSQL_FALLAN" ] && [[ "$*" =~ $PSQL_FALLAN ]]; then echo 'psql: error: FATAL:  permission denied for database' >&2; exit 2; fi
+  echo 1; exit 0
+fi
 sql="$(cat)"
 printf '%s\\n----\\n' "$sql" >> "$REGISTRO.sql"
+printf '%s' "$PSQL_RESPUESTA"
 `;
 
 let dir: string;
@@ -64,7 +76,7 @@ afterAll(() => {
 });
 
 let corrida = 0;
-function correr(script: string, opciones: { existen?: string; entrada?: string; env?: Record<string, string> } = {}) {
+function correr(script: string, opciones: { existen?: string; fallan?: string; entrada?: string; env?: Record<string, string> } = {}) {
   const registro = join(dir, `registro-${++corrida}`);
   const r = spawnSync('bash', [join(INFRA, script)], {
     input: opciones.entrada ?? '',
@@ -75,6 +87,7 @@ function correr(script: string, opciones: { existen?: string; entrada?: string; 
       PROYECTO: 'p',
       REGISTRO: registro,
       EXISTEN: opciones.existen ?? '',
+      FALLAN: opciones.fallan ?? '',
       PUERTO_PROXY: String(puerto),
       ...opciones.env,
     },
@@ -239,7 +252,8 @@ describe('scripts de infra/', () => {
     const deploy = r.llamadas.find((l) => l.includes('run deploy panel'))!;
     expect(deploy).toMatch(/--no-allow-unauthenticated --iap/);
     expect(deploy).toMatch(/--min-instances=0 --max-instances=2 --timeout=3600/);
-    expect(deploy).toMatch(/AUTH_MODO=iap,LANZADOR=cloudrun,ALMACENAMIENTO=gcs/);
+    // Separadas con «;»: MARCAS_ACTIVAS lleva comas (D150).
+    expect(deploy).toMatch(/--set-env-vars=\^;\^AUTH_MODO=iap;LANZADOR=cloudrun;ALMACENAMIENTO=gcs;MARCAS_ACTIVAS=markana;DB_HOST=/);
     expect(deploy).toMatch(/IAP_AUDIENCE=\/projects\/123456\/locations\/southamerica-west1\/services\/panel/);
     expect(deploy).toMatch(/--set-secrets=DB_PASS_PANEL_MARKANA=markana-db-panel:latest,DB_PASS_PANEL_CONSULTORA=consultora-db-panel:latest/);
     expect(r.llamadas.some((l) => l.includes('iap web add-iam-policy-binding --resource-type=cloud-run --service=panel') && l.includes('user:tu@ejemplo.com'))).toBe(true);
@@ -258,6 +272,119 @@ describe('scripts de infra/', () => {
     expect(h[2]).toContain(`--schedule=${horarios.publicar}`);
     expect(h[3]).toContain(`--schedule=${horarios.tendencias}`);
     expect(crea(correr('12_scheduler.sh', { existen: 'scheduler jobs describe' }).llamadas)).toEqual([]);
+  });
+});
+
+describe('Paso 14: la consultora preparada pero apagada (HU-34, D150)', () => {
+  it('14.1: secretos de relleno solo si faltan, cada uno para su cuenta, por stdin', () => {
+    const r = correr('20_consultora.sh', { existen: 'artifacts docker images' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(crea(r.llamadas).filter((l) => l.includes('secrets create')).map((l) => l.split(' ')[4])).toEqual([
+      'consultora-db-worker', 'consultora-db-panel', 'consultora-opencode-key',
+    ]);
+    const valores = r.stdin.split('\n').filter(Boolean);
+    expect(valores).toHaveLength(3);
+    for (const v of valores) {
+      expect(v).toMatch(/^relleno-[0-9a-f]{24}$/);
+      expect(r.llamadas.join('\n')).not.toContain(v);
+    }
+    expect(new Set(valores).size).toBe(3);
+    const lector = (sec: string) => /serviceAccount:([^@]+)/.exec(r.llamadas.find((l) => l.includes(`secrets add-iam-policy-binding ${sec} `))!)![1];
+    expect(lector('consultora-db-worker')).toBe('sa-worker-consultora');
+    expect(lector('consultora-db-panel')).toBe('sa-panel');
+    expect(lector('consultora-opencode-key')).toBe('sa-worker-consultora');
+
+    // Si ya existen (07 y 08 guardaron los reales), no los toca: ni crea ni agrega versiones.
+    const otra = correr('20_consultora.sh', { existen: 'artifacts docker images|secrets describe consultora-' });
+    expect(otra.llamadas.filter((l) => /secrets (create|versions add)/.test(l))).toEqual([]);
+    expect(otra.stdin).toBe('');
+  });
+
+  it('14.1: los 3 trabajos con sa-worker-consultora y sus secretos, sin programación ni quién los lance', () => {
+    const r = correr('20_consultora.sh', { existen: 'artifacts docker images|secrets describe' });
+    expect(r.status, r.stderr).toBe(0);
+    const trabajos = r.llamadas.filter((l) => l.includes('run jobs create'));
+    expect(trabajos.map((l) => l.split(' ')[5])).toEqual(['consultora-plan', 'consultora-metricas', 'consultora-publicar']);
+    for (const l of trabajos) {
+      expect(l).toMatch(/--service-account=sa-worker-consultora@p\.iam\.gserviceaccount\.com/);
+      expect(l).toMatch(/MARCA=consultora,DB_NAME=consultora,DB_USER=worker_consultora,DB_HOST=\/cloudsql\/p:southamerica-west1:agencia-db/);
+      expect(l).toMatch(/ALMACENAMIENTO=gcs,BUCKET=p-consultora/);
+      expect(l).toMatch(/PUBLICAR_REAL=false/);
+      expect(l).toMatch(/--set-secrets=DB_PASS=consultora-db-worker:latest,OPENCODE_KEY=consultora-opencode-key:latest --/);
+      expect(l).not.toMatch(/markana/);
+    }
+    expect(trabajos[0]).toMatch(/TAREA=plan_semanal .*--memory=2Gi --cpu=2 --task-timeout=30m --max-retries=1/);
+    expect(trabajos[2]).toMatch(/TAREA=publicar .*--task-timeout=5m --max-retries=0/);
+    expect(r.llamadas.some((l) => l.includes('scheduler'))).toBe(false);
+    expect(r.llamadas.some((l) => l.includes('run jobs add-iam-policy-binding'))).toBe(false);
+    const otra = correr('20_consultora.sh', { existen: 'artifacts docker images|secrets describe|run jobs describe' });
+    expect(otra.llamadas.filter((l) => l.includes('run jobs update'))).toHaveLength(3);
+    expect(otra.llamadas.filter((l) => l.includes('run jobs create'))).toEqual([]);
+  });
+
+  it('07 con SOLO=consultora pide solo la clave de la consultora', () => {
+    const r = correr('07_secretos.sh', { entrada: 'clave-real\n', env: { SOLO: 'consultora' } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(crea(r.llamadas).map((l) => l.split(' ')[4])).toEqual(['consultora-opencode-key']);
+    expect(r.stdin.trim()).toBe('clave-real');
+    expect(r.llamadas.some((l) => l.includes('markana'))).toBe(false);
+  });
+
+  it('el panel recibe MARCAS_ACTIVAS con comas', () => {
+    const r = correr('11_panel.sh', {
+      existen: 'artifacts docker images|secrets describe',
+      env: { CORREO_DUENO: 'tu@ejemplo.com', MARCAS_ACTIVAS: 'markana consultora' },
+    });
+    expect(r.llamadas.find((l) => l.includes('run deploy panel'))).toMatch(/;MARCAS_ACTIVAS=markana,consultora;/);
+    const c = correr('11_panel.sh', {
+      existen: 'artifacts docker images|secrets describe',
+      env: { CORREO_DUENO: 'tu@ejemplo.com', MARCAS_ACTIVAS: 'markana,consultora' },
+    });
+    expect(c.llamadas.find((l) => l.includes('run deploy panel'))).toMatch(/;MARCAS_ACTIVAS=markana,consultora;/);
+  });
+
+  // 21: postgres (2 veces) y todo lo que el dueño ve como «aislado».
+  const CLAVE = 'pg\npg\n';
+  const AISLADO = {
+    existen: 'run jobs describe consultora-',
+    fallan: '(consultora-|p-consultora).*impersonate',
+    entrada: CLAVE,
+    env: { PSQL_RESPUESTA: '3/12', PSQL_FALLAN: 'user=worker_markana dbname=consultora', MIEMBRO_BUCKET: 'serviceAccount:sa-worker-consultora@p.iam.gserviceaccount.com' },
+  };
+
+  it('14.2: las 4 pruebas pasan cuando todo está aislado', () => {
+    const r = correr('21_aislamiento.sh', AISLADO);
+    expect(r.stdout + r.stderr).not.toMatch(/✗/);
+    expect(r.status, r.stdout).toBe(0);
+    expect(r.stdout).toContain('Cloud Scheduler no tiene nada de la consultora');
+    expect(r.stdout).toMatch(/consultora-plan terminó bien y markana sigue igual \(ejecuciones\/piezas: 3\/12\)/);
+    expect(r.stdout).toContain('worker_markana → consultora: permiso denegado');
+    for (const s of ['consultora-db-worker', 'consultora-db-panel', 'consultora-opencode-key']) expect(r.stdout).toContain(`${s}: permiso denegado`);
+    expect(r.stdout).toContain('sa-worker-markana → gs://p-consultora: permiso denegado');
+    expect(r.stdout).toContain('Paso 14 listo');
+    // Ejecuta consultora-plan a mano y lee la clave de worker_markana sin mostrarla ni pasarla como argumento.
+    expect(r.llamadas).toContain('--project=p --quiet run jobs execute consultora-plan --region=southamerica-west1 --wait');
+    expect(r.psql).not.toContain('valor-secreto');
+    expect(r.stdout).not.toContain('valor-secreto');
+    expect(r.llamadas.some((l) => l.includes('secrets versions access latest --secret=consultora-opencode-key --impersonate-service-account=sa-worker-markana@p.iam.gserviceaccount.com'))).toBe(true);
+    // Solo crea o cambia algo la ejecución del trabajo.
+    expect(r.llamadas.filter((l) => /\b(create|update|add-iam-policy-binding|deploy|delete)\b/.test(l))).toEqual([]);
+  });
+
+  it('14.2: cada fuga se nota', () => {
+    const casos: [string, Partial<typeof AISLADO> & { env?: Record<string, string> }, RegExp][] = [
+      ['programación', { env: { ...AISLADO.env, PROGRAMAS: 'projects/p/locations/x/jobs/consultora-plan-lunes\n' } }, /Cloud Scheduler tiene 1 programaciones de la consultora/],
+      ['base', { env: { ...AISLADO.env, PSQL_FALLAN: '' } }, /worker_markana → consultora: 1/],
+      ['secreto', { fallan: '(consultora-db|p-consultora).*impersonate' }, /consultora-opencode-key: sa-worker-markana lo puede leer/],
+      ['bucket', { env: { ...AISLADO.env, MIEMBRO_BUCKET: 'serviceAccount:sa-worker-markana@p.iam.gserviceaccount.com' } }, /gs:\/\/p-consultora da permisos a sa-worker-markana/],
+      ['sin actuar como', { fallan: 'impersonate' }, /no puedes actuar como sa-worker-markana[\s\S]*serviceAccountTokenCreator/],
+      ['trabajos', { existen: '' }, /falta el trabajo consultora-plan/],
+    ];
+    for (const [nombre, cambio, mensaje] of casos) {
+      const r = correr('21_aislamiento.sh', { ...AISLADO, ...cambio });
+      expect(r.status, nombre).toBe(1);
+      expect(r.stdout, nombre).toMatch(mensaje);
+    }
   });
 });
 
@@ -285,10 +412,13 @@ describe('cloudbuild.yaml (13.4)', () => {
     expect(y).toMatch(/waitFor: \[auditoria\]/);
   });
 
-  it('despliega el panel y los 5 trabajos de Markana (corrección 7)', () => {
+  it('despliega el panel, los 5 trabajos de Markana (corrección 7) y los 3 de la consultora (14.1)', () => {
     expect(/_TRABAJOS: (.+)/.exec(y)![1].trim().split(/\s+/)).toEqual([
       'markana-plan', 'markana-metricas', 'markana-publicar', 'markana-tendencias', 'markana-rehacer',
+      'consultora-plan', 'consultora-metricas', 'consultora-publicar',
     ]);
+    // Un trabajo que aún no existe se salta en vez de detener el despliegue.
+    expect(y).toMatch(/gcloud run jobs describe "\$\$j" .*\|\| true|if ! gcloud run jobs describe "\$\$j"/);
     expect(y).toContain('gcloud run deploy panel');
     expect(y).toMatch(/-f', 'apps\/worker\/Dockerfile'/);
     expect(y).toMatch(/-f', 'apps\/panel\/Dockerfile'/);

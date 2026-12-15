@@ -3,13 +3,16 @@
 import { COLOR } from "@agencia/estilo";
 import { db } from "./db";
 import { ErrorApi } from "./errores";
-import { MARCAS, type Marca } from "./marcas";
+import { MARCAS, enMarcasActivas, type Marca } from "./marcas";
 
 export interface ResumenMarca {
   slug: Marca;
   nombre: string;
   color: string;
-  /** false si marca.reglas->>'activa' = 'false' (la consultora empieza apagada). */
+  /**
+   * false si marca.reglas->>'activa' = 'false' (la consultora empieza apagada) o si la marca no
+   * está en MARCAS_ACTIVAS (D150).
+   */
   activa: boolean;
 }
 
@@ -18,7 +21,7 @@ export async function resumenMarca(marca: Marca): Promise<ResumenMarca> {
     `select nombre, color_hex, coalesce((reglas->>'activa')::boolean, true) as activa from marca`,
   );
   if (!rows[0]) throw new ErrorApi(500, "MARCA_SIN_FICHA", `La base ${marca} no tiene su ficha en la tabla marca.`);
-  return { slug: marca, nombre: rows[0].nombre, color: rows[0].color_hex, activa: rows[0].activa };
+  return { slug: marca, nombre: rows[0].nombre, color: rows[0].color_hex, activa: rows[0].activa && enMarcasActivas(marca) };
 }
 
 /** Todas las marcas. Si una base no responde, aparece como apagada en vez de romper el panel. */

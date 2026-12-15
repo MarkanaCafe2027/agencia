@@ -54,6 +54,7 @@ Los nombres son los mismos que tendrán los secretos y variables en la nube. Los
 | `IAP_AUDIENCE` | Solo en la nube, con IAP | Variable |
 | `GOOGLE_CLOUD_PROJECT`, `REGION` | Solo en la nube: dónde están los trabajos que lanza el panel (D148) | Variable |
 | `BUCKET_MARKANA`, `BUCKET_CONSULTORA` | Buckets de cada marca (en local, `markana-local`) | Variable |
+| `MARCAS_ACTIVAS` | Marcas encendidas, separadas por comas. Las demás salen «Apagada» y solo dejan usar Ajustes. Sin ella (en local) manda la base (D150) | `markana` |
 
 ### Programador
 
@@ -127,9 +128,13 @@ Los scripts de `infra/` crean todo en Google Cloud. Córrelos desde la raíz del
 | `12_scheduler.sh` | 13.5, 13.6 | Los 4 horarios en hora de Lima |
 | `13_verificar.sh` | 13 | «Listo cuando» de 13.1 a 13.6 |
 | `14_referencias.sh` | 13.7 | Sube el libro de marca al bucket y registra las referencias |
+| `20_consultora.sh` | 14.1 | Consultora preparada pero apagada: secretos de relleno (solo si faltan) y sus 3 trabajos, sin horarios (D150) |
+| `21_aislamiento.sh` | 14.2 | Las 4 pruebas de aislamiento y el «Listo cuando» del 14.1. Repítela al activar la consultora |
 
 ```bash
 PROYECTO=tu-id-de-proyecto bash infra/01_apis.sh
 ```
 
-Después de `11_panel.sh`, cada push a `main` despliega solo con `cloudbuild.yaml` (13.4): primero `npm audit`, luego las imágenes, el panel y los 5 trabajos.
+Después de `11_panel.sh`, cada push a `main` despliega solo con `cloudbuild.yaml` (13.4): primero `npm audit`, luego las imágenes, el panel, los 5 trabajos de Markana y los 3 de la consultora (si ya existen).
+
+Para activar la consultora, sigue los 7 pasos de Ajustes › Marca › «Activar marca» (Paso 14).

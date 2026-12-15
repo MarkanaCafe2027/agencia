@@ -30,7 +30,9 @@ do \$\$ begin
 end \$\$;
 alter role $usuario with login nosuperuser nocreatedb nocreaterole password $(sql_texto "$clave");
 SQL
-    guardar_secreto "$secreto" "$clave" "$cuenta"
+    # La clave acaba de cambiar en la base: el secreto la guarda siempre, aunque ya existiera
+    # (por ejemplo, con el relleno de 20_consultora.sh).
+    REEMPLAZAR=1 guardar_secreto "$secreto" "$clave" "$cuenta"
     clave=""
     ok "$usuario"
   done
