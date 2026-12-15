@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { llenarMarcadores } from '../../src/config.ts';
 import { costoUsd } from '../../src/especialista.ts';
-import { crearClienteOpenCode, ErrorIA } from '../../src/ia.ts';
+import { crearClienteOpenCode, ErrorIA, sesionDe, USER_AGENT } from '../../src/ia.ts';
 import { extraerJson } from '../../src/json.ts';
 import { esquemaPieza, fallosDePieza, validarPlan } from '../../src/piezas.ts';
 import { crearServidor } from '../../src/servidor-local.ts';
@@ -52,6 +52,21 @@ describe('cliente de IA (OpenCode Go)', () => {
     expect(cuerpo.system).toBe('Eres el Copywriter');
     expect(cuerpo.max_tokens).toBe(100);
     expect((f.llamadas[0].init.headers as Record<string, string>)['x-api-key']).toBe('clave-x');
+  });
+
+  it('D158: cada pedido lleva x-opencode-session y el User-Agent de la agencia, en los dos formatos', async () => {
+    for (const m of [modelo(), modelo({ tipoApi: 'anthropic' })]) {
+      const f = fetchFalso(m.tipoApi === 'anthropic' ? { content: [{ type: 'text', text: 'hola' }] } : { choices: [{ message: { content: 'hola' } }] });
+      const ia = crearClienteOpenCode('https://x', 'k', f.fn);
+      await ia.pedir({ ...pedido(m), sesion: sesionDe('6f1c2a9e-0b1d-4c7e-9f00-123456789abc', 'director') });
+      await ia.pedir(pedido(m));
+      const [con, sin] = f.llamadas.map((l) => l.init.headers as Record<string, string>);
+      expect(con['x-opencode-session']).toBe('ses_6f1c2a9e0b1d4c7e9f00123456789abc_director');
+      expect(con['user-agent']).toBe(USER_AGENT);
+      // Sin sesión propia: una estable por proceso y agente.
+      expect(sin['x-opencode-session']).toMatch(/^ses_[0-9a-f]{12}_copywriter$/);
+      expect(sin['user-agent']).toBe('markana-agencia/1.0');
+    }
   });
 
   it('convierte un error HTTP en ErrorIA con el estado', async () => {

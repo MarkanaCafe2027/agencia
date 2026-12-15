@@ -200,6 +200,16 @@ describe('HU-04 · plan semanal', () => {
     expect(rows[0].total).toBeCloseTo(ia.pedidos.length * 0.0015, 5);
   });
 
+  it('D158: cada agente habla con OpenCode en su propia sesión de esta ejecución', async () => {
+    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const r = await planSemanal(deps(worker, ia));
+    if (r.estado !== 'ok') throw new Error('el plan no terminó bien');
+    const id = r.ejecucionId.replace(/-/g, '');
+    for (const p of ia.pedidos) expect(p.sesion).toBe(`ses_${id}_${p.agente}`);
+    // Los 4 turnos del Director comparten sesión; cada especialista tiene la suya.
+    expect(new Set(ia.pedidos.map((p) => p.sesion)).size).toBe(new Set(ia.pedidos.map((p) => p.agente)).size);
+  });
+
   it('cada paso queda en ok con modelo, tokens y duración', async () => {
     await planSemanal(deps(worker, new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO })));
     const { rows } = await admin.query(`select estado, tokens_entrada, tokens_salida, duracion_ms from pasos_ejecucion`);

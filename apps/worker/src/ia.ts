@@ -1,8 +1,20 @@
 // Cliente de IA para el plan Go de OpenCode (OPENCODE_BASE_URL).
 // Cada modelo dice en modelos_ia si se llama con el formato de OpenAI o de Anthropic
 // (tipo_api) y en qué ruta (ruta_api). Sin ruta, usa la estándar de cada formato.
+// El plan Go exige x-opencode-session en cada pedido y pide que el cliente se identifique con su
+// User-Agent (D158).
 
+import { randomBytes } from 'node:crypto';
 import type { ModeloIA } from './tipos.js';
+
+export const USER_AGENT = 'markana-agencia/1.0';
+/** Para los pedidos sin sesión propia: una por proceso (cada trabajo de Cloud Run es un proceso). */
+const PROCESO = randomBytes(6).toString('hex');
+
+/** Sesión estable de un agente en una ejecución: los reintentos y el respaldo cuentan como la misma. */
+export function sesionDe(ejecucionId: string, agente: string): string {
+  return `ses_${ejecucionId}_${agente}`.replace(/[^A-Za-z0-9_]/g, '');
+}
 
 export interface Mensaje {
   rol: 'user' | 'assistant';
@@ -16,6 +28,8 @@ export interface PedidoIA {
   mensajes: Mensaje[];
   temperatura: number;
   maxTokens: number;
+  /** x-opencode-session (D158); sin ella, ses_<proceso>_<agente>. */
+  sesion?: string;
 }
 
 export interface RespuestaIA {
@@ -72,9 +86,14 @@ export function crearClienteOpenCode(
             temperature: p.temperatura,
             max_tokens: p.maxTokens,
           };
+      const comunes = {
+        'content-type': 'application/json',
+        'user-agent': USER_AGENT,
+        'x-opencode-session': p.sesion ?? sesionDe(PROCESO, p.agente),
+      };
       const encabezados: Record<string, string> = anthropic
-        ? { 'content-type': 'application/json', 'x-api-key': clave, 'anthropic-version': '2023-06-01' }
-        : { 'content-type': 'application/json', authorization: `Bearer ${clave}` };
+        ? { ...comunes, 'x-api-key': clave, 'anthropic-version': '2023-06-01' }
+        : { ...comunes, authorization: `Bearer ${clave}` };
 
       let r: Response;
       try {

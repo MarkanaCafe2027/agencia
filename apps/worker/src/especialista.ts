@@ -3,7 +3,7 @@
 // y el paso queda con uso_respaldo = true. La Agencia de Marketing 3D ve cada cambio
 // por el aviso pg_notify('pasos') de 001_esquema.sql.
 
-import type { Mensaje } from './ia.js';
+import { sesionDe, type Mensaje } from './ia.js';
 import type { ConfigAgente, Dependencias, ModeloIA } from './tipos.js';
 
 export const INTENTOS_PRINCIPAL = 2;
@@ -49,6 +49,7 @@ export async function llamarAgente(
       mensajes,
       temperatura: agente.temperatura,
       maxTokens: agente.maxTokensSalida,
+      sesion: sesionDe(ejecucionId, agente.clave),
     });
 
   const errores: string[] = [];

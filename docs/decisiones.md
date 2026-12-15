@@ -829,3 +829,11 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - `test/infra.test.ts`: los 10 skills llegan a las dos bases después de los scripts, y el 08 dice qué versiones son nuevas.
     - `apps/worker/test/db/skills-nube.test.ts`: en una base sin skills carga los 10 en v1, y repetido no crea nada.
   - **Para la nube:** `git pull` y `08_db_scripts.sh` en Cloud Shell. Después, otra vez «Generar plan». Si sale otro error, sus registros lo dirán (por ejemplo, la clave de OpenCode).
+
+- **D158. Sesión de OpenCode en cada llamada a la IA (15 de diciembre).** Con los skills ya cargados (D157), el plan avanzó un paso más y falló en el Director. OpenCode respondía 400 `MissingSessionID` («Request is missing x-opencode-session») a `kimi-k3.1-pro` y también al respaldo `glm-5.3` (ejecución `markana-plan-kdz2q`). Lo diagnosticó otra sesión de Claude Code. La documentación del plan Go dice que ese encabezado es obligatorio y pide que el cliente se identifique.
+  - **Decisión del dueño:** seguir con el plan Go y no pasar al pago por uso. Riesgo aceptado: Go está pensado para agentes de programación y OpenCode vigila el uso, así que podría limitar la cuenta. Si pasa, la alternativa documentada es el pago por uso, con una clave de un workspace con créditos.
+  - **`apps/worker/src/ia.ts`:** cada pedido manda `x-opencode-session` y `User-Agent: markana-agencia/1.0`, en los dos formatos (OpenAI y Anthropic).
+  - **La sesión:** `ses_<ejecución>_<agente>`, que arma `llamarAgente` (`especialista.ts`). Así los turnos del Director, los reintentos y el modelo de respaldo cuentan como la misma conversación, y cada especialista tiene la suya. Un pedido sin sesión propia usa una por proceso y agente.
+  - **Pendiente sin urgencia:** la ruta sigue siendo `v1/chat/completions`. La documentación muestra `/openai/v1/chat/completions`, pero la ruta actual responde (el error era de sesión, no «no encontrado»). Si un día deja de responder, se cambia `modelos_ia.ruta_api` con SQL, sin tocar el código.
+  - **Pruebas:** en `worker.test.ts`, los dos encabezados en los dos formatos; en `plan-semanal.test.ts`, que cada agente usa la sesión de su ejecución.
+  - **Despliegue:** sale solo con el activador `desplegar-main` al llegar a `main`. Después, otra vez «Generar plan».
