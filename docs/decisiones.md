@@ -39,7 +39,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | 2d8ae87 |
 | G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | 0ce16a1 |
 | H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | dacf286 |
-| I1 | Consultora preparada pero apagada (Paso 14, HU-34, D150): `infra/20_consultora.sh`, `infra/21_aislamiento.sh`, `MARCAS_ACTIVAS`, Ajustes › Marca y Redes | Hecho el 2026-12-15. `docker compose build panel worker-markana`; en la nube, `20_consultora.sh`, `11_panel.sh` (para `MARCAS_ACTIVAS`) y `21_aislamiento.sh` | (este commit) |
+| I1 | Consultora preparada pero apagada (Paso 14, HU-34, D150): `infra/20_consultora.sh`, `infra/21_aislamiento.sh`, `MARCAS_ACTIVAS`, Ajustes › Marca y Redes | Hecho el 2026-12-15. `docker compose build panel worker-markana`; en la nube, `20_consultora.sh`, `11_panel.sh` (para `MARCAS_ACTIVAS`) y `21_aislamiento.sh` | debabbd |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
