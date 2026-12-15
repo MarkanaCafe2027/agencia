@@ -119,7 +119,7 @@ function FilaAgente({
         <input
           type="number"
           min={256}
-          max={16000}
+          max={32000}
           step={256}
           aria-label={`Máximo de tokens de salida de ${agente.nombre}`}
           className={campo}

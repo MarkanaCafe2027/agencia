@@ -104,8 +104,8 @@ const esquemaCambio = z
     max_tokens_salida: z
       .number()
       .int("Los tokens de salida son un número entero.")
-      .min(256, "Los tokens de salida van de 256 a 16,000.")
-      .max(16000, "Los tokens de salida van de 256 a 16,000.")
+      .min(256, "Los tokens de salida van de 256 a 32,000.")
+      .max(32000, "Los tokens de salida van de 256 a 32,000.")
       .optional(),
     skill_version_id: z.string().uuid("La versión del skill no es válida.").nullable().optional(),
   })

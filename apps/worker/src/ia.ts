@@ -5,7 +5,8 @@
 // User-Agent (D158).
 // Una respuesta cortada por el límite de tokens de salida es un error, no un texto a medias: así
 // se reintenta y pasa al respaldo como cualquier falla. El tiempo máximo por llamada sale de
-// IA_TIEMPO_MAX_MS (5 minutos por defecto), porque los modelos que razonan tardan más (D159).
+// IA_TIEMPO_MAX_MS (5 minutos por defecto), porque los modelos que razonan tardan más (D159), y
+// crece con el límite de tokens del agente: 20 ms por token (D160).
 
 import { randomBytes } from 'node:crypto';
 import type { ModeloIA } from './tipos.js';
@@ -58,6 +59,8 @@ export class ErrorIA extends Error {
 const RUTA_POR_DEFECTO = { openai: 'v1/chat/completions', anthropic: 'v1/messages' } as const;
 
 export const TIEMPO_MAX_POR_DEFECTO_MS = 300_000;
+/** 50 tokens por segundo: kimi-k3.1-pro escribió unos 70 en la nube, así queda margen (D160). */
+export const MS_POR_TOKEN = 20;
 
 /** Tiempo máximo por llamada: IA_TIEMPO_MAX_MS si es un número positivo; si no, 5 minutos. */
 export function tiempoMaxDesdeEntorno(valor = process.env.IA_TIEMPO_MAX_MS): number {
@@ -65,11 +68,17 @@ export function tiempoMaxDesdeEntorno(valor = process.env.IA_TIEMPO_MAX_MS): num
   return valor && Number.isFinite(ms) && ms > 0 ? ms : TIEMPO_MAX_POR_DEFECTO_MS;
 }
 
+/** El tiempo de una llamada crece con su límite de tokens, sin bajar del mínimo (D160). */
+export function tiempoDePedido(minimoMs: number, maxTokens: number, msPorToken = MS_POR_TOKEN): number {
+  return Math.max(minimoMs, maxTokens * msPorToken);
+}
+
 export function crearClienteOpenCode(
   baseUrl = process.env.OPENCODE_BASE_URL,
   clave = process.env.OPENCODE_KEY,
   fetchFn: typeof fetch = fetch,
   tiempoMaxMs = tiempoMaxDesdeEntorno(),
+  msPorToken = MS_POR_TOKEN,
 ): ClienteIA {
   if (!baseUrl) throw new Error('Falta OPENCODE_BASE_URL.');
   if (!clave) throw new Error('Falta OPENCODE_KEY.');
@@ -106,17 +115,18 @@ export function crearClienteOpenCode(
         ? { ...comunes, 'x-api-key': clave, 'anthropic-version': '2023-06-01' }
         : { ...comunes, authorization: `Bearer ${clave}` };
 
+      const tiempo = tiempoDePedido(tiempoMaxMs, p.maxTokens, msPorToken);
       let r: Response;
       try {
         r = await fetchFn(url, {
           method: 'POST',
           headers: encabezados,
           body: JSON.stringify(cuerpo),
-          signal: AbortSignal.timeout(tiempoMaxMs),
+          signal: AbortSignal.timeout(tiempo),
         });
       } catch (e) {
         if ((e as Error).name === 'TimeoutError') {
-          throw new ErrorIA(`${p.modelo.modelId} no respondió en ${Math.round(tiempoMaxMs / 1000)} s.`);
+          throw new ErrorIA(`${p.modelo.modelId} no respondió en ${Math.round(tiempo / 1000)} s.`);
         }
         throw new ErrorIA(`No se pudo llamar a ${p.modelo.modelId}: ${(e as Error).message}`);
       }

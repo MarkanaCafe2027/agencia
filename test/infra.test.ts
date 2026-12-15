@@ -250,8 +250,8 @@ describe('scripts de infra/', () => {
     expect(trabajos.map((l) => l.split(' ')[5])).toEqual(['markana-plan', 'markana-metricas', 'markana-publicar', 'markana-tendencias', 'markana-rehacer']);
     const de = (j: string) => trabajos.find((l) => l.includes(` ${j} `))!;
     expect(de('markana-plan')).toMatch(/TAREA=plan_semanal/);
-    expect(de('markana-plan')).toMatch(/--memory=2Gi --cpu=2 --task-timeout=60m/);
-    expect(de('markana-rehacer')).toMatch(/--memory=2Gi --cpu=2 --task-timeout=60m --max-retries=0/);
+    expect(de('markana-plan')).toMatch(/--memory=2Gi --cpu=2 --task-timeout=90m/);
+    expect(de('markana-rehacer')).toMatch(/--memory=2Gi --cpu=2 --task-timeout=90m --max-retries=0/);
     expect(de('markana-publicar')).toMatch(/--task-timeout=5m/);
     expect(de('markana-tendencias')).toMatch(/--set-secrets=DB_PASS=markana-db-worker:latest,OPENCODE_KEY=markana-opencode-key:latest,APIFY_TOKEN=markana-apify:latest,CLIMA_API_KEY=markana-clima:latest/);
     // Sin el secreto de Instagram, publicar queda simulado y no pide IG_TOKEN.
@@ -390,7 +390,7 @@ describe('Paso 14: la consultora preparada pero apagada (HU-34, D150)', () => {
       expect(l).toMatch(/--set-secrets=DB_PASS=consultora-db-worker:latest,OPENCODE_KEY=consultora-opencode-key:latest --/);
       expect(l).not.toMatch(/markana/);
     }
-    expect(trabajos[0]).toMatch(/TAREA=plan_semanal .*--memory=2Gi --cpu=2 --task-timeout=60m --max-retries=1/);
+    expect(trabajos[0]).toMatch(/TAREA=plan_semanal .*--memory=2Gi --cpu=2 --task-timeout=90m --max-retries=1/);
     expect(trabajos[2]).toMatch(/TAREA=publicar .*--task-timeout=5m --max-retries=0/);
     expect(r.llamadas.some((l) => l.includes('scheduler'))).toBe(false);
     expect(r.llamadas.some((l) => l.includes('run jobs add-iam-policy-binding'))).toBe(false);

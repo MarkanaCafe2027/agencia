@@ -125,13 +125,13 @@ describe('HU-28 · Agentes y modelos', () => {
     expect((await r2.json()).error.codigo).toBe('RESPALDO_IGUAL');
   });
 
-  it('valida temperatura de 0 a 2, tokens de 256 a 16,000 y campos desconocidos', async () => {
-    for (const cuerpo of [{ temperatura: 2.1 }, { temperatura: -0.1 }, { max_tokens_salida: 255 }, { max_tokens_salida: 16001 }, { max_tokens_salida: 1000.5 }, { color: 'rojo' }, {}]) {
+  it('valida temperatura de 0 a 2, tokens de 256 a 32,000 y campos desconocidos', async () => {
+    for (const cuerpo of [{ temperatura: 2.1 }, { temperatura: -0.1 }, { max_tokens_salida: 255 }, { max_tokens_salida: 32001 }, { max_tokens_salida: 1000.5 }, { color: 'rojo' }, {}]) {
       const r = await rutaAgente.PATCH(peticion('/x', json(cuerpo)), params({ marca: 'markana', clave: 'copywriter' }));
       expect(r.status, JSON.stringify(cuerpo)).toBe(400);
       expect((await r.json()).error.codigo).toBe('DATOS_INVALIDOS');
     }
-    const ok = await rutaAgente.PATCH(peticion('/x', json({ temperatura: 2, max_tokens_salida: 16000 })), params({ marca: 'markana', clave: 'copywriter' }));
+    const ok = await rutaAgente.PATCH(peticion('/x', json({ temperatura: 2, max_tokens_salida: 32000 })), params({ marca: 'markana', clave: 'copywriter' }));
     expect(ok.status).toBe(200);
     const nadie = await rutaAgente.PATCH(peticion('/x', json({ temperatura: 1 })), params({ marca: 'markana', clave: 'nadie' }));
     expect(nadie.status).toBe(404);

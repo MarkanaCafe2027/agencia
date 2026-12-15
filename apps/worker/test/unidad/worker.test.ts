@@ -5,7 +5,9 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { llenarMarcadores } from '../../src/config.ts';
 import { costoUsd } from '../../src/especialista.ts';
-import { crearClienteOpenCode, ErrorIA, sesionDe, tiempoMaxDesdeEntorno, USER_AGENT } from '../../src/ia.ts';
+import {
+  crearClienteOpenCode, ErrorIA, MS_POR_TOKEN, sesionDe, tiempoDePedido, tiempoMaxDesdeEntorno, USER_AGENT,
+} from '../../src/ia.ts';
 import { protocoloEquipo } from '../../src/orquestador.ts';
 import { extraerJson } from '../../src/json.ts';
 import { esquemaPieza, fallosDePieza, validarPlan } from '../../src/piezas.ts';
@@ -112,8 +114,24 @@ describe('cliente de IA (OpenCode Go)', () => {
     // Un fetch que solo termina cuando se cancela la señal.
     const colgado = ((_url: string, init: RequestInit) =>
       new Promise((_ok, falla) => init.signal?.addEventListener('abort', () => falla(init.signal?.reason)))) as unknown as typeof fetch;
-    const ia = crearClienteOpenCode('https://x', 'k', colgado, 1000);
+    // Mínimo de 1 s y 100 tokens a 5 ms (0,5 s): gana el mínimo.
+    const ia = crearClienteOpenCode('https://x', 'k', colgado, 1000, 5);
     await expect(ia.pedir(pedido(modelo()))).rejects.toThrow('glm-5.3 no respondió en 1 s.');
+  });
+
+  it('D160: con muchos tokens de salida, la llamada espera más que el mínimo', async () => {
+    const colgado = ((_url: string, init: RequestInit) =>
+      new Promise((_ok, falla) => init.signal?.addEventListener('abort', () => falla(init.signal?.reason)))) as unknown as typeof fetch;
+    // Mínimo de 1 s, pero 100 tokens a 20 ms piden 2 s.
+    const ia = crearClienteOpenCode('https://x', 'k', colgado, 1000, 20);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toThrow('glm-5.3 no respondió en 2 s.');
+  });
+
+  it('D160: 20 ms por token y nunca menos de 5 minutos', () => {
+    expect(MS_POR_TOKEN).toBe(20);
+    expect(tiempoDePedido(300_000, 4000)).toBe(300_000);
+    expect(tiempoDePedido(300_000, 16000)).toBe(320_000);
+    expect(tiempoDePedido(300_000, 32000)).toBe(640_000);
   });
 
   it('D159: el tiempo máximo sale de IA_TIEMPO_MAX_MS; sin un número válido, 5 minutos', () => {

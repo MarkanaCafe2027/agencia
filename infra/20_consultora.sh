@@ -39,7 +39,7 @@ SECRETOS="DB_PASS=$M-db-worker:latest,OPENCODE_KEY=$M-opencode-key:latest"
 
 # trabajo|TAREA|memoria|cpu|tiempo|reintentos (como los de Markana)
 TABLA="
-plan|plan_semanal|2Gi|2|60m|1
+plan|plan_semanal|2Gi|2|90m|1
 metricas|metricas|1Gi|1|15m|1
 publicar|publicar|1Gi|1|5m|0
 "
