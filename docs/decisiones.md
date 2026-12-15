@@ -71,7 +71,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
 | G2: `docker compose build --no-cache` (aquí npm no puede bajar paquetes dentro de la construcción y Debian no está en la red permitida) y `trivy image --severity HIGH,CRITICAL --ignore-unfixed` de `agencia-worker-markana`, `agencia-panel` y `agencia-programador`: sin altas ni críticas con arreglo. Marcar en la pestaña Historias de usuario los criterios de prioridad Alta que ya pasan (10.2) | G2 (D147) | Tú |
 | H2-H3: con el proyecto creado (H1), correr `infra/01` a `09`, `99_verificar.sh`, `10` a `12`, `13_verificar.sh` y `14_referencias.sh` (README, sección «Nube»). Escribir las claves cuando las pidan. En la consola: el activador de Cloud Build sobre `main` con la cuenta `sa-cloudbuild` (13.4), la alerta `trabajo-fallido` (11.9) y la pantalla de consentimiento de IAP si la pide (13.3) | H2-H3 (D148, D149) | Tú + Chrome |
-| H2-H4 e I1 en la nube: hechos el 2026-12-15 con Claude for Chrome (D152, D153). Falta: verificación en dos pasos de tu cuenta de Google, cargar distritos, fechas y temas vetados en Ajustes del panel en la nube, `IG_USER_ID` y `FB_PAGE_ID` para publicar de verdad (`10_jobs.sh`), y la comparación de proveedores (13.8 y 13.9) | H2-H4, I1 | Tú + Chrome |
+| H2-H4 e I1 en la nube: hechos el 2026-12-15 con Claude for Chrome (D152, D153). Falta (D154): cargar distritos, fechas y temas vetados en Ajustes del panel en la nube, `IG_USER_ID` y `FB_PAGE_ID` para publicar de verdad (`10_jobs.sh`), y los IDs y costos de los modelos de Google con las 3 voces (en lugar de 13.8 y 13.9) | H2-H4, I1 | Tú + Chrome + Code |
 | (Hecho, ver la fila de arriba) I1: en la nube, después de H2-H3, `PROYECTO=… bash infra/20_consultora.sh`, otra vez `11_panel.sh` (para que el panel reciba `MARCAS_ACTIVAS=markana`) y `21_aislamiento.sh`. La prueba 3 necesita que tu cuenta pueda actuar como `sa-worker-markana` (el script da el comando si falta). En local: `docker compose build panel worker-markana` y revisar Ajustes › Marca y Redes en la consultora | I1 (D150) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
@@ -779,4 +779,15 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - La pantalla de consentimiento de IAP no hizo falta.
     - El activador `desplegar-main` está creado y no se ejecutó.
     - La comparación de proveedores (13.8 y 13.9) sigue pendiente.
+
+- **D154. Decisiones del dueño después de H1 (15 de diciembre).**
+  - **Sin verificación en dos pasos** en la cuenta de Google del panel. El dueño lo decidió y acepta el riesgo: al panel solo protegido por IAP se entra con la contraseña de esa cuenta. Se recomienda una contraseña larga y única, y un correo o teléfono de recuperación al día. El punto sale de los pendientes.
+  - **Solo productos de Google para los medios, por ahora:** Vertex Imagen (imagen), Veo (video), Lyria (música) y Text-to-Speech (Gemini-TTS o Chirp 3 HD, voz). FLUX, FAL/Kling y Runway no se usan. Sus adaptadores siguen en el código, apagados, y sus secretos no hacen falta. Lo que quedaba de 13.8 y 13.9 pasa a ser:
+    - poner los IDs reales de los modelos de Google en lugar de `MODELO_IMAGEN_VERTEX`, `MODELO_VEO_VERTEX`, `MODELO_LYRIA`, `MODELO_GEMINI_TTS` y `MODELO_CHIRP3`, con su costo por unidad, en un script SQL nuevo;
+    - elegir las 3 voces (`VOZ_1` a `VOZ_3`, D127).
+    - Mientras tanto, los medios siguen apagados en Ajustes › Medios: con los nombres de relleno, la llamada real fallaría.
+  - **Presupuesto en soles:** la cuenta de facturación está en soles, así que el presupuesto es de S/ 136 al mes (unos US$40), con alertas al 50, 90 y 100% y sin pausar nada. Cuenta el gasto ya descontando los créditos de bienvenida, que vencen el 16 de marzo de 2027.
+  - **El proyecto se llama «My First Project», no «agencia-agentes».** No cambia nada: los scripts usan el ID que les das.
+  - **Instagram:** el token ya está en Secret Manager. Falta correr `10_jobs.sh` con `IG_USER_ID` y `FB_PAGE_ID`. Como ya existe `markana-instagram`, `PUBLICAR_REAL` queda en `true` solo.
+  - **I0** (precios) espera, por decisión del dueño.
 
