@@ -22,15 +22,7 @@ import {
   type Periodo,
   type Totales,
 } from "@/lib/resultados";
-
-const COMBINACION: Record<string, string> = {
-  texto_imagen: "Texto e imagen",
-  texto_carrusel: "Carrusel",
-  texto_video: "Texto y video",
-  solo_video: "Solo video",
-  solo_texto: "Solo texto",
-};
-const CONTEXTO: Record<string, string> = { fecha: "Fecha", tendencia: "Tendencia", distrito: "Distrito" };
+import { COMBINACION, CONTEXTO } from "@/lib/combinacion";
 
 const piezasTexto = (n: number) => `${n} ${n === 1 ? "pieza" : "piezas"}`;
 

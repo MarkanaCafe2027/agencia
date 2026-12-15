@@ -51,8 +51,14 @@ export type Plan = z.infer<typeof esquemaPlan>;
 
 export type ResultadoValidacion = { ok: true; plan: Plan } | { ok: false; error: string };
 
-/** Valida el plan y que cada pieza caiga entre hoy y los 7 días siguientes (hora de Lima). */
-export function validarPlan(json: unknown, hoy: string): ResultadoValidacion {
+/** HU-07 CA2: un plan mezcla al menos 3 combinaciones distintas. */
+export const MIN_COMBINACIONES = 3;
+
+/**
+ * Valida el plan, que cada pieza caiga entre hoy y los 7 días siguientes (hora de Lima) y que
+ * mezcle al menos `minimoCombinaciones` combinaciones (HU-07 CA2).
+ */
+export function validarPlan(json: unknown, hoy: string, minimoCombinaciones = MIN_COMBINACIONES): ResultadoValidacion {
   const r = esquemaPlan.safeParse(json);
   if (!r.success) {
     const error = r.error.issues.map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`).join('; ');
@@ -68,7 +74,64 @@ export function validarPlan(json: unknown, hoy: string): ResultadoValidacion {
       error: fuera.map(({ p, i }) => `piezas.${i}.fecha: ${p.fecha} está fuera de ${hoy} a ${hasta}`).join('; '),
     };
   }
+  const distintas = new Set(r.data.piezas.map((p) => p.combinacion));
+  if (distintas.size < minimoCombinaciones) {
+    return {
+      ok: false,
+      error: `el plan usa ${distintas.size} combinación(es) (${[...distintas].join(', ')}); mezcla al menos ${minimoCombinaciones} distintas`,
+    };
+  }
   return { ok: true, plan: r.data };
+}
+
+// ---------- HU-07: cada pieza trae lo que su combinación necesita ----------
+
+export const MIN_MOTIVO = 20;
+const FORMATOS_VIDEO = ['reel', 'video', 'historia', 'estado'];
+
+const conTexto = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+function cuantosPrompts(arte: Record<string, unknown>): number {
+  return Array.isArray(arte.prompts) ? arte.prompts.filter((x: any) => conTexto(x?.prompt)).length : 0;
+}
+function cuantasEscenas(arte: Record<string, unknown>, guion: Record<string, unknown>): number {
+  const escenas = Array.isArray((guion as any).escenas) ? ((guion as any).escenas as any[]).filter((e) => conTexto(e?.visual)).length : 0;
+  return Math.max(cuantosPrompts(arte), escenas);
+}
+
+/**
+ * Lo que le falta a una pieza para guardarse (HU-07): motivo de 20 caracteres o más, contexto y
+ * los archivos que pide su combinación (imagen para texto e imagen; 3 a 10 para carrusel; al
+ * menos una escena y formato de video para texto y video o solo video; nada para solo texto).
+ * La red activa se revisa aparte, con las cuentas del plan.
+ */
+export function fallosDePieza(p: Pieza): string[] {
+  const fallos: string[] = [];
+  const motivo = p.motivo.trim();
+  if (motivo.length < MIN_MOTIVO) {
+    fallos.push(`El motivo tiene ${motivo.length} caracteres: necesita ${MIN_MOTIVO} o más y decir por qué ese formato y esa red.`);
+  }
+  if (!p.contexto) fallos.push('Falta el contexto: una fecha, una tendencia o un distrito que motive la pieza.');
+  if (p.modo_fuente === 'foto_tal_cual') {
+    if (!p.referencias.length) fallos.push('Usa una foto tal cual, pero no dice cuál (referencias vacío).');
+    return fallos;
+  }
+  const prompts = cuantosPrompts(p.arte);
+  switch (p.combinacion) {
+    case 'texto_imagen':
+      if (!prompts) fallos.push('Texto con imagen necesita un prompt de imagen del Director de arte.');
+      break;
+    case 'texto_carrusel':
+      if (prompts < 3 || prompts > 10) fallos.push(`Un carrusel necesita de 3 a 10 imágenes; trae ${prompts}.`);
+      break;
+    case 'texto_video':
+    case 'solo_video':
+      if (!cuantasEscenas(p.arte, p.guion)) fallos.push('Un video necesita al menos una escena (prompt del Director de arte o escena del guion).');
+      if (!FORMATOS_VIDEO.includes(p.formato)) fallos.push(`Un video va como reel, video, historia o estado, no como ${p.formato}.`);
+      break;
+    case 'solo_texto':
+      break;
+  }
+  return fallos;
 }
 
 export function fallosDeEstilo(p: Pick<Pieza, 'texto' | 'hashtags'>, reglas: ReglasEstilo): string[] {

@@ -7,7 +7,7 @@ import { llenarMarcadores } from '../../src/config.ts';
 import { costoUsd } from '../../src/especialista.ts';
 import { crearClienteOpenCode, ErrorIA } from '../../src/ia.ts';
 import { extraerJson } from '../../src/json.ts';
-import { validarPlan } from '../../src/piezas.ts';
+import { esquemaPieza, fallosDePieza, validarPlan } from '../../src/piezas.ts';
 import { crearServidor } from '../../src/servidor-local.ts';
 import type { Dependencias, ModeloIA } from '../../src/tipos.ts';
 import { HOY, pieza } from '../ayuda.ts';
@@ -85,7 +85,7 @@ describe('validarPlan', () => {
   const plan = (piezas: unknown[]) => ({ semana: HOY, resumen: 'r', piezas });
 
   it('acepta un plan de 5 a 10 piezas dentro de los 7 días', () => {
-    expect(validarPlan(plan([0, 1, 2, 3, 4].map((n) => pieza(n))), HOY).ok).toBe(true);
+    expect(validarPlan(plan([1, 2, 3, 4, 5].map((n) => pieza(n))), HOY).ok).toBe(true);
   });
   it('rechaza menos de 5 o más de 10 piezas', () => {
     expect(validarPlan(plan([pieza(0)]), HOY)).toMatchObject({ ok: false });
@@ -98,7 +98,38 @@ describe('validarPlan', () => {
     expect(!r.ok && r.error).toMatch(/modo_fuente/);
   });
   it('acepta linkedin como red', () => {
-    expect(validarPlan(plan([0, 1, 2, 3, 4].map((n) => pieza(n, { red: 'linkedin' }))), HOY).ok).toBe(true);
+    expect(validarPlan(plan([1, 2, 3, 4, 5].map((n) => pieza(n, { red: 'linkedin' }))), HOY).ok).toBe(true);
+  });
+  it('HU-07 CA2: rechaza un plan con menos de 3 combinaciones distintas', () => {
+    const r = validarPlan(plan([0, 1, 2, 4, 3].map((n) => pieza(n))), HOY);
+    expect(r).toMatchObject({ ok: false });
+    expect(!r.ok && r.error).toMatch(/2 combinación\(es\).*al menos 3/);
+  });
+});
+
+describe('fallosDePieza (HU-07)', () => {
+  const p = (n: number, cambios: Record<string, unknown> = {}) => esquemaPieza.parse(pieza(n, cambios));
+  it('una pieza completa no tiene fallos', () => {
+    for (const n of [0, 3, 5]) expect(fallosDePieza(p(n))).toEqual([]);
+  });
+  it('pide un motivo de 20 caracteres o más y el contexto', () => {
+    const f = fallosDePieza(p(0, { motivo: 'Porque sí.', contexto: null }));
+    expect(f.join(' ')).toMatch(/motivo tiene 10 caracteres/);
+    expect(f.join(' ')).toMatch(/Falta el contexto/);
+  });
+  it('texto con imagen sin prompt y carrusel fuera de 3 a 10', () => {
+    expect(fallosDePieza(p(0, { arte: {} })).join(' ')).toMatch(/prompt de imagen/);
+    expect(fallosDePieza(p(5, { arte: { prompts: [{ prompt: 'a' }] } })).join(' ')).toMatch(/3 a 10 imágenes; trae 1/);
+  });
+  it('un video necesita escena y formato de video; vale la escena del guion', () => {
+    const f = fallosDePieza(p(0, { combinacion: 'texto_video', formato: 'imagen', arte: {} }));
+    expect(f.join(' ')).toMatch(/al menos una escena/);
+    expect(f.join(' ')).toMatch(/no como imagen/);
+    expect(fallosDePieza(p(0, { combinacion: 'solo_video', formato: 'reel', arte: {}, guion: { escenas: [{ visual: 'Manos con un frappé' }] } }))).toEqual([]);
+  });
+  it('foto tal cual: pide la referencia y no pide prompts', () => {
+    expect(fallosDePieza(p(0, { modo_fuente: 'foto_tal_cual', arte: {} })).join(' ')).toMatch(/referencias vacío/);
+    expect(fallosDePieza(p(0, { modo_fuente: 'foto_tal_cual', arte: {}, referencias: ['x'] }))).toEqual([]);
   });
 });
 

@@ -9,7 +9,7 @@ import { extraerJson } from './json.js';
 import { ErrorPlan, correrDirector } from './orquestador.js';
 import { COMBINACIONES_VIDEO, mediosEncendidos, opcionesMediosDesdeEntorno } from './medios/index.js';
 import { generarMediosDePiezas, soloUuids } from './medios/piezas.js';
-import { esquemaCopy, fallosDeEstilo, type Pieza } from './piezas.js';
+import { esquemaCopy, esquemaPieza, fallosDeEstilo, fallosDePieza, type Pieza } from './piezas.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 import type { ReglasEstilo } from '@agencia/estilo';
 
@@ -99,6 +99,37 @@ async function iniciarEjecucion(deps: Dependencias): Promise<{ id: string; redes
   }
 }
 
+/**
+ * HU-07: una pieza a la que le falta algo (motivo, contexto o lo que pide su combinación) vuelve
+ * una vez al Estratega con los problemas. Devuelve la pieza corregida, o los fallos si no se pudo.
+ */
+export async function corregirPieza(
+  deps: Dependencias,
+  ejecucionId: string,
+  estratega: ConfigAgente | undefined,
+  pieza: Pieza,
+): Promise<{ pieza: Pieza } | { fallos: string[] }> {
+  const fallos = fallosDePieza(pieza);
+  if (!fallos.length) return { pieza };
+  if (!estratega) return { fallos };
+  const tarea = [
+    'Esta pieza no se puede guardar así. Corrígela y devuelve solo la pieza completa en JSON, con los mismos campos.',
+    `Problemas: ${fallos.join(' ')}`,
+    `Pieza: ${JSON.stringify(pieza)}`,
+  ].join('\n');
+  try {
+    const json = extraerJson(await llamarAgente(deps, ejecucionId, estratega, [{ rol: 'user', contenido: tarea }])) as any;
+    const r = esquemaPieza.safeParse(json && typeof json === 'object' && 'pieza' in json ? json.pieza : json);
+    if (r.success) {
+      const quedan = fallosDePieza(r.data);
+      return quedan.length ? { fallos: quedan } : { pieza: r.data };
+    }
+  } catch {
+    // Cuenta como el intento.
+  }
+  return { fallos };
+}
+
 /** Devuelve al Copywriter un texto que no cumple las reglas, hasta 2 veces. null si sigue fallando. */
 export async function corregirEstilo<T extends Pick<Pieza, 'red' | 'texto' | 'hashtags'>>(
   deps: Dependencias,
@@ -142,8 +173,10 @@ async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pi
       const guion = vacio(p.guion) && vacio(p.audio) && vacio(p.montaje) ? null : { guion: p.guion, audio: p.audio, montaje: p.montaje };
       const { rows } = await cliente.query(
         `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, prompt_imagen, guion_video,
-                             estado, programada_para, modo_fuente, referencias)
-         values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11)
+                             estado, programada_para, modo_fuente, referencias,
+                             combinacion, redes_extra, motivo, contexto, objetivo)
+         values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11,
+                 $12, $13, $14, $15, $16)
          returning id`,
         [
           ejecucionId,
@@ -157,6 +190,11 @@ async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pi
           p.hora,
           p.modo_fuente,
           soloUuids(p.referencias),
+          p.combinacion,
+          JSON.stringify(p.redes_extra),
+          p.motivo.trim(),
+          p.contexto ? JSON.stringify(p.contexto) : null,
+          p.objetivo,
         ],
       );
       ids.push(rows[0].id);
@@ -225,9 +263,23 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
         descartadas.push(`«${pieza.idea}»: el video está apagado en Ajustes › Medios`);
         continue;
       }
-      const corregida = await corregirEstilo(deps, ejecucionId, agentes.get('copywriter'), pieza, reglas);
+      // HU-07: si le falta algo, vuelve una vez al Estratega.
+      const revisada = await corregirPieza(deps, ejecucionId, agentes.get('estratega'), pieza);
+      if ('fallos' in revisada) {
+        descartadas.push(`«${pieza.idea}»: ${revisada.fallos.join(' ')}`);
+        continue;
+      }
+      if (!cuentas.has(revisada.pieza.red)) {
+        descartadas.push(`«${pieza.idea}»: el Estratega la pasó a ${revisada.pieza.red}, que no está en este plan`);
+        continue;
+      }
+      if (!encendidos.video && COMBINACIONES_VIDEO.includes(revisada.pieza.combinacion)) {
+        descartadas.push(`«${pieza.idea}»: el Estratega la pasó a video, que está apagado en Ajustes › Medios`);
+        continue;
+      }
+      const corregida = await corregirEstilo(deps, ejecucionId, agentes.get('copywriter'), revisada.pieza, reglas);
       if (corregida) listas.push(corregida);
-      else descartadas.push(`«${pieza.idea}»: ${fallosDeEstilo(pieza, reglas).join(' ')}`);
+      else descartadas.push(`«${pieza.idea}»: ${fallosDeEstilo(revisada.pieza, reglas).join(' ')}`);
     }
     if (!listas.length) throw new ErrorPlan(`Ninguna pieza cumplió las reglas: ${descartadas.join('; ')}`);
 

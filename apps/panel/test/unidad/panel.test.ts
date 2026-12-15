@@ -3,6 +3,7 @@
 import { exportJWK, generateKeyPair, SignJWT, createLocalJWKSet, type JWK } from 'jose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { comprobarArranque, correoDe, ENCABEZADO_IAP, usarClavesIap } from '../../lib/auth';
+import { aspectoDe, avisoFormato, etiquetaContexto } from '../../lib/combinacion';
 import { contraste, textoSobre } from '../../lib/color';
 import { db } from '../../lib/db';
 import { ErrorApi, respuestaDesdeError } from '../../lib/errores';
@@ -141,5 +142,26 @@ describe('selector de marca', () => {
     expect(rutaEnMarca('/markana/inicio', 'consultora')).toBe('/consultora/inicio');
     expect(rutaEnMarca('/markana/pieza/123', 'consultora')).toBe('/consultora/semana');
     expect(rutaEnMarca('/', 'consultora')).toBe('/consultora/inicio');
+  });
+});
+
+describe('HU-07 · combinación y formato por red', () => {
+  it('etiqueta del contexto', () => {
+    expect(etiquetaContexto({ tipo: 'fecha', referencia: 'Día del Café Peruano' })).toBe('Fecha: Día del Café Peruano');
+    expect(etiquetaContexto({ tipo: 'tendencia', referencia: '#CoffeeCart' })).toBe('Tendencia: #CoffeeCart');
+    expect(etiquetaContexto(null)).toBeNull();
+  });
+  it('proporción: vertical para reels, videos, historias y estados; 4:5 para publicaciones; nada para solo texto', () => {
+    expect(['reel', 'video', 'historia', 'estado'].map((f) => aspectoDe(f, 'texto_video'))).toEqual(['9:16', '9:16', '9:16', '9:16']);
+    expect(aspectoDe('imagen', 'texto_imagen')).toBe('4:5');
+    expect(aspectoDe('carrusel', 'texto_carrusel')).toBe('4:5');
+    expect(aspectoDe('post', 'solo_texto')).toBeNull();
+  });
+  it('aviso de formato al cambiar la red', () => {
+    expect(avisoFormato('imagen', 'texto_imagen', 'tiktok')).toMatch(/^TikTok pide un medio vertical 9:16 y esta pieza es imagen 4:5/);
+    expect(avisoFormato('post', 'solo_texto', 'whatsapp')).toMatch(/esta pieza es solo texto/);
+    expect(avisoFormato('historia', 'texto_imagen', 'linkedin')).toMatch(/^LinkedIn no tiene historias/);
+    expect(avisoFormato('reel', 'texto_video', 'tiktok')).toBeNull();
+    expect(avisoFormato('imagen', 'texto_imagen', 'facebook')).toBeNull();
   });
 });

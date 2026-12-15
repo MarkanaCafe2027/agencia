@@ -135,7 +135,8 @@ describe('montaje con voz y música simuladas (8.3 a 8.5, HU-23 CA2)', () => {
     ];
     const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
     const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
-    expect(r).toMatchObject({ estado: 'ok', conMedios: 6 });
+    // La 4.ª pieza del juego de prueba va solo texto (HU-07 CA2).
+    expect(r).toMatchObject({ estado: 'ok', conMedios: 5 });
 
     const [video] = await filas(`select id, archivo, alerta from piezas where formato = 'reel'`);
     expect(video.alerta).toBeNull();

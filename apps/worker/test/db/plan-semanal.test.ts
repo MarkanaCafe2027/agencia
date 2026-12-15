@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { revisarTexto, REGLAS_INICIALES } from '@agencia/estilo';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cargarAgentes, cargarValores } from '../../src/config.ts';
+import { almacenEnMemoria } from '../../src/almacen.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
 import {
   AHORA, HOY, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase,
@@ -219,5 +220,67 @@ describe('HU-04 · plan semanal', () => {
     const ia = new IAGrabada({ director: [lejos, lejos] });
     const r = await planSemanal(deps(worker, ia));
     expect(r.estado === 'error' && r.motivo).toContain(`fuera de ${HOY}`);
+  });
+});
+
+describe('HU-07 · combinación, red, motivo y contexto', () => {
+  it('CA1: cada pieza guarda combinación, red, motivo, contexto, objetivo y redes extra', async () => {
+    const piezas = [0, 1, 2, 3, 4, 5].map((n) => pieza(n));
+    piezas[0] = pieza(0, { redes_extra: [{ red: 'facebook', formato: 'imagen', texto: 'Para tu reunión en casa. Reserva tu fecha.' }] });
+    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    expect(await planSemanal(deps(worker, ia))).toMatchObject({ estado: 'ok', piezas: 6 });
+    const { rows } = await admin.query(
+      `select p.combinacion, c.red, p.motivo, p.contexto, p.objetivo, p.redes_extra
+         from piezas p join cuentas_sociales c on c.id = p.cuenta_social_id order by p.programada_para`,
+    );
+    for (const p of rows) {
+      expect(p.combinacion).toBeTruthy();
+      expect(p.red).toBeTruthy();
+      expect(p.motivo.length).toBeGreaterThanOrEqual(20);
+      expect(p.contexto).toMatchObject({ tipo: 'fecha', referencia: 'Navidad' });
+      expect(p.objetivo).toBe('reservas');
+    }
+    expect(new Set(rows.map((p) => p.combinacion)).size).toBeGreaterThanOrEqual(3);
+    expect(rows[0].redes_extra).toEqual([{ red: 'facebook', formato: 'imagen', texto: 'Para tu reunión en casa. Reserva tu fecha.' }]);
+  });
+
+  it('CA4: un solo_video sin escenas vuelve una vez al Estratega; si lo corrige se guarda', async () => {
+    const sinVideo = pieza(2, { combinacion: 'solo_video', formato: 'reel', arte: {}, idea: 'video sin escenas' });
+    const corregida = { ...sinVideo, guion: { escenas: [{ n: 1, visual: 'Manos sirviendo un frappé en el jardín' }] } };
+    const ia = new IAGrabada({
+      director: directorNormal(plan([0, 1, 3, 4, 5].map((n) => pieza(n)).concat([sinVideo]))),
+      ...RESPUESTAS_EQUIPO,
+      estratega: [RESPUESTAS_EQUIPO.estratega[0], JSON.stringify({ pieza: corregida })],
+    });
+    // Con el video encendido (simulado), para que la pieza de video entre al plan.
+    expect(await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'simulado' } })).toMatchObject({ estado: 'ok', piezas: 6 });
+    const pedido = ia.llamadasDe('estratega')[1].mensajes[0].contenido;
+    expect(pedido).toContain('Un video necesita al menos una escena');
+    const { rows } = await admin.query(`select combinacion, guion_video from piezas where idea = 'video sin escenas'`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].combinacion).toBe('solo_video');
+    expect(rows[0].guion_video).toContain('Manos sirviendo');
+  }, 60_000);
+
+  it('CA4: si el Estratega no la arregla, la pieza no se guarda y queda el motivo', async () => {
+    const piezas = [0, 1, 3, 4, 5].map((n) => pieza(n)).concat([
+      pieza(2, { combinacion: 'solo_video', formato: 'reel', arte: {}, idea: 'video sin escenas' }),
+      pieza(0, { motivo: 'Porque sí.', idea: 'motivo corto' }),
+    ]);
+    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'simulado' } });
+    expect(r).toMatchObject({ estado: 'ok', piezas: 5 });
+    expect(ia.llamadasDe('estratega')).toHaveLength(3); // la del Director y una por pieza a corregir
+    const descartadas = r.estado === 'ok' ? r.descartadas.join(' ') : '';
+    expect(descartadas).toContain('«video sin escenas»: Un video necesita al menos una escena');
+    expect(descartadas).toContain('«motivo corto»: El motivo tiene 10 caracteres');
+    expect((await admin.query(`select count(*)::int as n from piezas where idea in ('video sin escenas', 'motivo corto')`)).rows[0].n).toBe(0);
+  });
+
+  it('CA2: un plan con menos de 3 combinaciones vuelve al Director como inválido', async () => {
+    const pobre = plan([0, 1, 2, 4].map((n) => pieza(n)).concat([pieza(3, { combinacion: 'texto_imagen' })]));
+    const ia = new IAGrabada({ director: [pobre, pobre] });
+    const r = await planSemanal(deps(worker, ia));
+    expect(r.estado === 'error' && r.motivo).toContain('mezcla al menos 3 distintas');
   });
 });

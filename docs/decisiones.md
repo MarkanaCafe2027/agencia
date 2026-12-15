@@ -27,10 +27,11 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2b | Adaptadores reales de Vertex, FLUX, Kling (FAL) y Runway con respuestas grabadas (8.2) | Hecho el 2026-12-15. Sin cuentas: se conectan en 13.7 y 13.8 | `ba47607` |
 | E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
 | E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
-| E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | (pendiente) |
+| E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | `66f4826` |
 | E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | `2fe5f42` (con D138, `63ec03f`) |
 | E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | `c691068` |
-| E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | (pendiente) |
+| E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | `a2dfea9` |
+| F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -54,6 +55,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `008_cuenta_instagram_markana.sql`) y revisar en Ajustes que la cuenta de Instagram diga `@markana_cafe` | D138 | Tú |
 | `npm run db:reset:local` (nuevo `009_redes_plan.sql`), `docker compose build panel worker-markana` y generar un plan eligiendo solo algunas redes | E3c | Tú |
 | Cerrar la Fase E en tu computadora: `npm run db:reset:local`, `docker compose build worker-markana`, encender los 4 medios en Ajustes › Medios con `MEDIOS_MODO=simulado`, lanzar un plan (`docker compose exec worker-markana node dist/lanzar.js plan_semanal`) y correr `npm run verificar:fase-e` | E4 (D140) | Tú |
+| `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego abrir una pieza del plan y revisar sus etiquetas, el bloque «Por qué» y las pestañas de redes extra | F3a (D141) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -436,3 +438,34 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **`010_montaje_tiempo.sql`:** suma `montajes.terminado_en`, que el worker llena al terminar bien o mal. Antes solo se sabía cuándo empezaba un montaje.
   - **Pruebas:** la prueba del reel corre el verificador sobre su plan simulado. Comprueba que todo sale en verde y que marca un reel de 20 s, un montaje sin hora de término, un id inválido y la base sin planes.
   - **Resultado:** 168 pruebas de unidad, 242 de base y 112 de Playwright en verde, y 0 vulnerabilidades.
+
+### F3a · Contexto, feedback y HU-07
+
+- **D141. El esquema del Paso 9 y ver combinación, red y motivo (F3a).** F3 es grande (8 historias), así que va en 4 partes: F3a (esquema y HU-07), F3b (Ajustes › Público, Calendario y Temas vetados: HU-16, 17 y 19), F3c (pedir y elegir alternativas: HU-12 y 13) y F3d (comentar el plan y preferencias: HU-14 y 15).
+  - **`011_contexto_y_feedback.sql`** es el `007_contexto_y_feedback.sql` del plan. Del 007 al 010 ya se usaron, así que va con el número siguiente. Corre en las dos bases, con sus permisos por marca. Cambios frente al plan:
+    - **Sin `piezas.red`:** la red sale de `cuenta_social_id`, como hasta ahora. Una segunda columna podría contradecirla.
+    - **`piezas.objetivo`** usa `reservas` en lugar de `visitas` (CLAUDE.md).
+    - **`fechas_clave.tipo`** suma `empresa`, para las fechas de RR. HH. (gratificaciones, cierre de año). El calendario trae además la Navidad de 2026, que cae dentro de esta semana.
+    - **`ejecuciones.tipo`** conserva `pieza_foto` y `montaje` (E2d y E3b) y suma `rehacer` y `tendencias`. `piezas.estado` suma `rehaciendo`.
+    - **Permisos:** el worker lee todo y escribe tendencias, feedback y preferencias. El panel edita distritos, fechas, temas vetados y preferencias, agrega feedback y marca una tendencia como usada.
+  - **Validación de cada pieza en el worker (`fallosDePieza`, en `src/piezas.ts`):**
+    - motivo de 20 caracteres o más;
+    - contexto presente (fecha, tendencia o distrito);
+    - lo que pide su combinación: un prompt para texto e imagen; de 3 a 10 para carrusel; al menos una escena (prompt del Director de arte o escena del guion) y formato de video para texto y video o solo video; nada para solo texto;
+    - una foto tal cual no pide prompts, pero sí la foto (`referencias`).
+    - La red activa ya se revisaba con las cuentas del plan (E3c).
+  - **Si una pieza falla, vuelve una vez al Estratega** con sus problemas (`corregirPieza`). Responde `{ "pieza": {…} }` o la pieza sola. Si la corrige, sigue al Copywriter. Si no, la pieza no se guarda y su motivo queda entre las descartadas del aviso. Se revisan de nuevo la red y el video apagado, por si el Estratega los cambió.
+  - **Al menos 3 combinaciones (HU-07 CA2):** va en `validarPlan`. Un plan con menos vuelve al Director como inválido, igual que un JSON roto (2 intentos).
+  - **Se guardan** `combinacion`, `redes_extra`, `motivo`, `contexto` y `objetivo` de cada pieza.
+  - **Skills:** el Estratega pide el motivo de 20 caracteres y sabe cómo responder a una corrección. El Director pide al menos tres combinaciones. Hay que correr `npm run skills:cargar`.
+  - **Verificador de la Fase E (D140):** las piezas de solo texto y las de foto tal cual ya no cuentan como «sin imagen ni video».
+  - **En el panel (HU-07):**
+    - La Semana trae la combinación de cada pieza.
+    - El detalle muestra la combinación y la red como etiquetas, las redes extra como «+ Facebook» y un bloque «Por qué» con el motivo, el contexto («Fecha: Navidad», «Tendencia: …», «Distrito: Miraflores»), sus distritos y el objetivo.
+    - El texto va en pestañas: la red principal y una por red extra con su texto adaptado. Sin redes extra se ve como antes.
+    - La vista previa va en el marco de su formato: 9:16 para reels, videos, historias y estados; 4:5 para publicaciones y carruseles. Es la misma regla del worker.
+    - **Aviso de formato (CA5):** al elegir otra red en el editor aparece el aviso en vivo, y el detalle lo sigue mostrando después de guardar. TikTok y WhatsApp piden un medio 9:16. LinkedIn, Google, la web y TikTok no tienen historias ni estados. La red nueva se guarda igual, y el aviso sugiere pedir alternativas (llega en F3c).
+  - **Resultados (D88):** con la columna ya creada, el gráfico por combinación dice «Ninguna pieza del período tiene combinación» en lugar de «Llega con … (Paso 9)» mientras no haya piezas nuevas.
+  - **Pruebas:** 177 de unidad, 249 de base y 116 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
+  - **Datos de prueba del worker:** el plan de ejemplo ahora mezcla texto e imagen, solo texto y carrusel. Las pruebas de medios y montaje cuentan una pieza menos con medio y 3 imágenes más del carrusel.
+

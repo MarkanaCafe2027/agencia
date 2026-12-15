@@ -1,14 +1,18 @@
-// Detalle de una pieza (servidor): cuenta de destino bien visible, texto, arte o guion,
-// alertas de estilo, historial y acciones.
+// Detalle de una pieza (servidor): cuenta de destino bien visible, combinación y red (HU-07),
+// por qué, texto por red, arte o guion, alertas de estilo, historial y acciones.
 
 import { SENAL_ESTADO } from "@agencia/estilo";
 import type { ReglasEstilo } from "@agencia/estilo";
+import { aspectoDe, COMBINACION, etiquetaContexto } from "@/lib/combinacion";
 import { ESTADO_UI } from "@/lib/estados";
 import { fechaHoraLarga } from "@/lib/formato";
 import type { DetallePieza as Datos } from "@/lib/piezas";
 import { NOMBRE_RED } from "@/lib/redes";
 import { AccionesPieza } from "./acciones";
 import { MediosDePieza } from "./medios";
+import { TextosPorRed } from "./textos-por-red";
+
+const OBJETIVO: Record<string, string> = { reservas: "Reservas", ventas: "Ventas", comunidad: "Comunidad", informar: "Informar" };
 
 const ACCION: Record<string, string> = {
   aprobar: "Aprobada",
@@ -42,12 +46,28 @@ function jsonLegible(valor: string): string {
 
 export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: Datos; reglas: ReglasEstilo }) {
   const e = ESTADO_UI[pieza.estado] ?? ESTADO_UI.borrador;
+  const contexto = etiquetaContexto(pieza.contexto);
   return (
     <article data-testid="detalle-pieza" data-estado={pieza.estado}>
       <p className="inline-block rounded-full bg-negro px-3 py-1 text-sm font-semibold text-white" data-testid="cuenta-destino">
         {NOMBRE_RED[pieza.red] ?? pieza.red} · {pieza.handle}
       </p>
       <h2 className="mt-3 text-xl">{pieza.formato}</h2>
+      <p className="mt-1 flex flex-wrap gap-2 text-xs font-semibold" data-testid="etiquetas-pieza">
+        {pieza.combinacion && (
+          <span className="rounded-full border-2 border-negro px-2 py-0.5" data-testid="etiqueta-combinacion">
+            {COMBINACION[pieza.combinacion] ?? pieza.combinacion}
+          </span>
+        )}
+        <span className="rounded-full border-2 border-negro px-2 py-0.5" data-testid="etiqueta-red">
+          {NOMBRE_RED[pieza.red] ?? pieza.red}
+        </span>
+        {pieza.redes_extra.map((r, i) => (
+          <span key={`${r.red}-${i}`} className="rounded-full border-2 border-negro/30 px-2 py-0.5 text-gris">
+            + {NOMBRE_RED[r.red] ?? r.red}
+          </span>
+        ))}
+      </p>
       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
         <span className="flex items-center gap-1" data-testid="estado-pieza">
           <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: e.color }} />
@@ -85,16 +105,40 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
         </ul>
       )}
 
-      <MediosDePieza key={pieza.id} marca={marca} piezaId={pieza.id} />
+      {pieza.aviso_formato && (
+        <p role="note" data-testid="aviso-formato" className="mt-3 rounded-lg border-2 p-2 text-sm" style={{ borderColor: SENAL_ESTADO.ambar }}>
+          <span className="font-semibold">El formato no encaja:</span> {pieza.aviso_formato}
+        </p>
+      )}
+
+      {(pieza.motivo || contexto) && (
+        <section className="mt-4 rounded-lg bg-menta-claro p-3" data-testid="por-que" aria-label="Por qué">
+          <h3 className="text-sm">Por qué</h3>
+          {pieza.motivo && <p className="mt-1 text-sm">{pieza.motivo}</p>}
+          <p className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
+            {contexto && (
+              <span className="rounded-full bg-white px-2 py-0.5" data-testid="etiqueta-contexto">
+                {contexto}
+              </span>
+            )}
+            {pieza.contexto?.distritos?.map((d) => (
+              <span key={d} className="rounded-full bg-white px-2 py-0.5">
+                {d}
+              </span>
+            ))}
+            {pieza.objetivo && <span className="rounded-full bg-white px-2 py-0.5">Objetivo: {OBJETIVO[pieza.objetivo] ?? pieza.objetivo}</span>}
+          </p>
+        </section>
+      )}
+
+      <MediosDePieza key={pieza.id} marca={marca} piezaId={pieza.id} aspecto={aspectoDe(pieza.formato, pieza.combinacion)} />
 
       <div className="mt-4">
         <AccionesPieza marca={marca} pieza={pieza} reglas={reglas} />
       </div>
 
       <Bloque titulo="Texto">
-        <p className="whitespace-pre-wrap" data-testid="texto-pieza">
-          {pieza.texto || "Sin texto"}
-        </p>
+        <TextosPorRed red={pieza.red} formato={pieza.formato} texto={pieza.texto} extra={pieza.redes_extra} />
       </Bloque>
       {pieza.idea && (
         <Bloque titulo="Idea">

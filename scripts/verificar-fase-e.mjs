@@ -28,7 +28,7 @@ with e as (
   select e.* from ejecuciones e where ${filtro} order by e.iniciada_en desc limit 1
 ),
 p as (
-  select p.id, p.formato, p.idea, p.archivo, p.alerta
+  select p.id, p.formato, p.idea, p.archivo, p.alerta, p.combinacion, p.modo_fuente
     from piezas p join e on p.ejecucion_id = e.id
 ),
 m as (
@@ -47,6 +47,7 @@ select json_build_object(
                  'minutos', round((extract(epoch from coalesce(terminada_en, now()) - iniciada_en) / 60)::numeric, 1)) from e),
   'piezas', coalesce((select json_agg(json_build_object(
                  'id', p.id, 'formato', p.formato, 'idea', p.idea, 'archivo', p.archivo, 'alerta', p.alerta,
+                 'combinacion', p.combinacion, 'modo_fuente', p.modo_fuente,
                  'medios', (select coalesce(json_agg(json_build_object('tipo', m.tipo, 'estado', m.estado, 'clave', m.clave)), '[]'::json) from m where m.pieza_id = p.id),
                  'montaje', (select row_to_json(mo) from mo where mo.pieza_id = p.id))) from p), '[]'::json)
 )::text;`;
@@ -76,13 +77,15 @@ revisar(e.estado === 'ok', `El plan terminó bien (estado: ${e.estado}).`);
 const piezas = datos.piezas;
 revisar(piezas.length > 0, `El plan creó piezas: ${piezas.length}.`);
 
-const conArchivo = piezas.filter((p) => p.archivo);
-const sinArchivo = piezas.filter((p) => !p.archivo);
+// Solo texto no lleva medio y una foto tal cual usa la foto subida (HU-07, HU-21).
+const llevaMedio = piezas.filter((p) => p.combinacion !== 'solo_texto' && p.modo_fuente !== 'foto_tal_cual');
+const conArchivo = llevaMedio.filter((p) => p.archivo);
+const sinArchivo = llevaMedio.filter((p) => !p.archivo);
 revisar(
   sinArchivo.length === 0,
   sinArchivo.length
     ? `Piezas sin imagen ni video: ${sinArchivo.map((p) => `«${p.idea ?? p.id}»${p.alerta ? ` (${p.alerta})` : ''}`).join('; ')}.`
-    : `Todas las piezas tienen imagen o video (${conArchivo.length}).`,
+    : `Todas las piezas que llevan medio tienen imagen o video (${conArchivo.length} de ${piezas.length}).`,
 );
 
 const medios = piezas.flatMap((p) => p.medios);

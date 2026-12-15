@@ -41,5 +41,7 @@ Recibes ideas y eliges hasta 10 para la semana {{semana}}. Para cada una decides
   "red": "...", "formato": "...",
   "redes_extra": [{ "red": "...", "formato": "..." }],
   "fecha": "AAAA-MM-DD", "hora": "HH:MM",
-  "motivo": "una o dos frases: por qué esta combinación y por qué esta red"
+  "motivo": "una o dos frases (20 caracteres o más): por qué esta combinación y por qué esta red"
 }] }
+
+Si te devuelven una pieza con problemas (motivo corto, sin contexto, carrusel sin 3 a 10 imágenes, video sin escenas), corrígela y responde solo esa pieza completa en JSON: `{ "pieza": { ... } }`. Tienes un intento; si no cumple, la pieza no entra al plan.

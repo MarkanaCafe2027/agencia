@@ -83,7 +83,8 @@ test("totales, variación y gráficos del período de 7 días", async ({ page, i
   await expect(tooltip).toBeVisible();
   await expect(tooltip).toHaveText("Instagram: 1,230 de alcance · 2 piezas");
 
-  await expect(page.getByTestId("grafico-combinacion")).toContainText("Paso 9");
+  // Con 011 (F3a) la columna existe; estas piezas de prueba no tienen combinación.
+  await expect(page.getByTestId("grafico-combinacion")).toContainText("Ninguna pieza del período tiene combinación.");
 });
 
 test("30 días incluye la pieza anterior; la tabla se ordena por cualquier métrica", async ({ page }) => {

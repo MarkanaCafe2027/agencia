@@ -6,6 +6,7 @@
 import { reglasDesdeFilas, revisarTexto, separarHashtags, unirHashtags, type ReglasEstilo } from "@agencia/estilo";
 import type pg from "pg";
 import { z } from "zod";
+import { avisoFormato, type Contexto, type RedExtra } from "./combinacion";
 import { ErrorApi } from "./errores";
 import { esFecha, fechaLima, sumarDias } from "./hora";
 import { MOTIVO_HORA_VENCIDA, type ResultadoLote } from "./lote";
@@ -109,7 +110,7 @@ export async function semana(db: pg.Pool, desde: string, filtros: FiltrosSemana 
   const reglas = await reglasEstilo(db);
 
   const { rows } = await db.query(
-    `select p.id, p.estado, p.texto, p.idea, p.alerta as alerta_medios,
+    `select p.id, p.estado, p.texto, p.idea, p.alerta as alerta_medios, p.combinacion,
             to_char(p.programada_para at time zone 'America/Lima', 'YYYY-MM-DD') as fecha,
             to_char(p.programada_para at time zone 'America/Lima', 'HH24:MI') as hora,
             c.red, c.handle
@@ -143,7 +144,7 @@ export async function semana(db: pg.Pool, desde: string, filtros: FiltrosSemana 
       hora: r.hora,
       red: r.red,
       handle: r.handle,
-      combinacion: null, // llega con 007_contexto_y_feedback.sql (Paso 9)
+      combinacion: r.combinacion ?? null,
       estado: r.estado,
       resumen: resumen(r.texto, r.idea),
       miniatura_url: null, // URLs firmadas: con la Biblioteca (bloque E2)
@@ -161,6 +162,13 @@ export interface DetallePieza {
   red: string;
   handle: string;
   publica_auto: boolean;
+  /** HU-07: combinación, motivo, contexto, redes extra y aviso si el formato no encaja en la red. */
+  combinacion: string | null;
+  motivo: string | null;
+  contexto: Contexto | null;
+  objetivo: string | null;
+  redes_extra: RedExtra[];
+  aviso_formato: string | null;
   programada_para: string | null;
   texto: string;
   cuerpo: string;
@@ -218,6 +226,12 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
     red: p.red,
     handle: p.handle,
     publica_auto: p.publica_auto,
+    combinacion: p.combinacion ?? null,
+    motivo: p.motivo ?? null,
+    contexto: p.contexto ?? null,
+    objetivo: p.objetivo ?? null,
+    redes_extra: Array.isArray(p.redes_extra) ? p.redes_extra : [],
+    aviso_formato: avisoFormato(p.formato, p.combinacion ?? null, p.red),
     programada_para: programada ? programada.toISOString() : null,
     texto,
     cuerpo,

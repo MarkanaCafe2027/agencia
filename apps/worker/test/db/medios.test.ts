@@ -109,13 +109,15 @@ describe('005_medios.sql', () => {
 });
 
 describe('plan con medios simulados (8.1)', () => {
-  it('cada pieza texto_imagen sale con su imagen SIMULADO en el bucket, costo cero y etiqueta de IA', async () => {
+  it('cada pieza texto_imagen sale con su imagen SIMULADO en el bucket, costo cero y etiqueta de IA; el carrusel con 3 y solo texto sin nada', async () => {
     const almacen = almacenEnMemoria('markana-local');
     const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
     const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
-    expect(r).toMatchObject({ estado: 'ok', piezas: 6, conMedios: 6 });
+    // 4 con imagen, 1 carrusel y 1 solo texto (HU-07 CA2: el plan mezcla 3 combinaciones).
+    expect(r).toMatchObject({ estado: 'ok', piezas: 6, conMedios: 5 });
 
-    const piezas = await filas(`select id, archivo, etiqueta_ia, alerta, modo_fuente from piezas order by programada_para`);
+    const piezas = await filas(`select id, archivo, etiqueta_ia, alerta, modo_fuente from piezas where combinacion = 'texto_imagen' order by programada_para`);
+    expect(piezas).toHaveLength(4);
     for (const p of piezas) {
       expect(p.archivo).toMatch(new RegExp(`^medios/2026/12/${p.id}/[0-9a-f-]+\\.jpg$`));
       expect(p).toMatchObject({ etiqueta_ia: true, alerta: null, modo_fuente: 'libro_marca' });
@@ -123,7 +125,8 @@ describe('plan con medios simulados (8.1)', () => {
       expect([meta.width, meta.height]).toEqual([1080, 1350]);
     }
     const medios = await filas(`select p.clave, m.estado, m.costo_usd::float8 as costo, m.tipo from medios_generados m join proveedores_medios p on p.id = m.proveedor_id`);
-    expect(medios).toHaveLength(6);
+    expect(medios).toHaveLength(7);
+    expect(await filas(`select archivo, etiqueta_ia from piezas where combinacion = 'solo_texto'`)).toEqual([{ archivo: null, etiqueta_ia: false }]);
     expect(medios.every((m) => m.clave === 'simulado_imagen' && m.estado === 'ok' && m.costo === 0 && m.tipo === 'imagen')).toBe(true);
   });
 
@@ -135,9 +138,9 @@ describe('plan con medios simulados (8.1)', () => {
         arte: { formato: '9:16', prompts: [{ prompt: 'Cold brew poured over ice', movimiento: 'slow zoom in' }, { prompt: 'Hands holding two cups' }] },
         guion: { escenas: [{ n: 1, segundos: 2 }, { n: 2, segundos: 2 }] },
       }),
-      pieza(1, { modo_fuente: 'foto_tal_cual' }),
+      pieza(1, { modo_fuente: 'foto_tal_cual', referencias: ['00000000-0000-4000-8000-000000000001'] }),
       pieza(2, { combinacion: 'solo_texto', arte: {} }),
-      pieza(3),
+      pieza(5),
       pieza(4),
     ];
     const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });

@@ -154,6 +154,56 @@ describe('HU-06 · Semana', () => {
   });
 });
 
+describe('HU-07 · Combinación, red y motivo', () => {
+  async function conContexto(id: string, cambios: Record<string, unknown> = {}) {
+    const v = {
+      combinacion: 'texto_imagen',
+      formato: 'imagen',
+      motivo: 'Una imagen clara para familias que celebran en casa.',
+      contexto: { tipo: 'distrito', referencia: 'Miraflores', distritos: ['Miraflores', 'Surco'] },
+      objetivo: 'reservas',
+      redes_extra: [{ red: 'facebook', formato: 'imagen', texto: 'Tu reunión en casa, con café al momento.' }],
+      ...cambios,
+    };
+    await admin.query(
+      `update piezas set combinacion = $2, formato = $3, motivo = $4, contexto = $5, objetivo = $6, redes_extra = $7 where id = $1`,
+      [id, v.combinacion, v.formato, v.motivo, JSON.stringify(v.contexto), v.objetivo, JSON.stringify(v.redes_extra)],
+    );
+  }
+
+  it('la semana trae la combinación de cada pieza', async () => {
+    const id = await pieza('borrador', '2026-12-15T15:00:00Z');
+    await conContexto(id, { combinacion: 'texto_carrusel', formato: 'carrusel' });
+    const s = await P.semana(panel(), LUNES);
+    expect(s.dias[1].piezas[0].combinacion).toBe('texto_carrusel');
+  });
+
+  it('CA1 y CA3: el detalle trae combinación, motivo, contexto, objetivo y una entrada por red extra', async () => {
+    const id = await pieza('borrador', '2026-12-15T15:00:00Z');
+    await conContexto(id);
+    const d = await P.detallePieza(panel(), id, AHORA);
+    expect(d).toMatchObject({
+      combinacion: 'texto_imagen',
+      red: 'instagram',
+      motivo: 'Una imagen clara para familias que celebran en casa.',
+      contexto: { tipo: 'distrito', referencia: 'Miraflores', distritos: ['Miraflores', 'Surco'] },
+      objetivo: 'reservas',
+      redes_extra: [{ red: 'facebook', formato: 'imagen', texto: 'Tu reunión en casa, con café al momento.' }],
+      aviso_formato: null,
+    });
+  });
+
+  it('CA5: pasar una imagen 4:5 a TikTok guarda la red nueva y el detalle avisa del formato', async () => {
+    await admin.query(`update cuentas_sociales set activa = true where red = 'tiktok'`);
+    const id = await pieza('borrador', '2026-12-15T15:00:00Z');
+    await conContexto(id);
+    await P.editar(panel(), id, { red: 'tiktok' }, AHORA);
+    const d = await P.detallePieza(panel(), id, AHORA);
+    expect(d.red).toBe('tiktok');
+    expect(d.aviso_formato).toMatch(/^TikTok pide un medio vertical 9:16 y esta pieza es imagen 4:5\..*pide alternativas/);
+  });
+});
+
 describe('HU-08 · Aprobar', () => {
   it('CA1: un borrador con hora futura pasa a aprobada y deja una fila en aprobaciones', async () => {
     const id = await pieza('borrador', '2026-12-16T15:00:00Z');

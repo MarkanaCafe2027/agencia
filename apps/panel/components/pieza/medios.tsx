@@ -22,7 +22,7 @@ const boton = "rounded-full border-2 border-negro px-3 py-1.5 text-sm font-semib
 
 const segundos = (s: number) => `${s.toLocaleString("es-PE", { maximumFractionDigits: 1 })} s`;
 
-function Carrusel({ imagenes }: { imagenes: { url: string }[] }) {
+function Carrusel({ imagenes, marco }: { imagenes: { url: string }[]; marco: React.CSSProperties }) {
   const [i, setI] = useState(0);
   const lista = useRef<HTMLUListElement>(null);
   const ir = (n: number) => {
@@ -44,7 +44,7 @@ function Carrusel({ imagenes }: { imagenes: { url: string }[] }) {
         {imagenes.map((img, n) => (
           <li key={img.url} className="w-full shrink-0 snap-start">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.url} alt={`Imagen ${n + 1} de ${imagenes.length}`} className="w-full rounded-lg object-contain" />
+            <img src={img.url} alt={`Imagen ${n + 1} de ${imagenes.length}`} className="w-full rounded-lg bg-menta-claro object-contain" style={marco} />
           </li>
         ))}
       </ul>
@@ -111,7 +111,8 @@ function Reproductor({ video }: { video: NonNullable<MediosPieza["video"]> }) {
   );
 }
 
-export function MediosDePieza({ marca, piezaId }: { marca: string; piezaId: string }) {
+/** HU-07: la vista previa va en el marco de la red (9:16 para reels e historias; 4:5 para publicaciones). */
+export function MediosDePieza({ marca, piezaId, aspecto = null }: { marca: string; piezaId: string; aspecto?: string | null }) {
   const [m, setM] = useState<MediosPieza | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
@@ -194,17 +195,24 @@ export function MediosDePieza({ marca, piezaId }: { marca: string; piezaId: stri
   if (!m) return <p className="mt-4 text-sm text-gris">Cargando los medios…</p>;
 
   const enCurso = m.montaje_en_curso || !!esperando;
+  const marco: React.CSSProperties = aspecto ? { aspectRatio: aspecto.replace(":", " / "), maxHeight: "70vh" } : {};
   const hayBotones = BOTONES.some((b) => m.acciones[b.accion]) || enCurso;
 
   return (
-    <section className="mt-4" data-testid="medios-pieza" aria-label="Medios">
+    <section className="mt-4" data-testid="medios-pieza" data-aspecto={aspecto ?? undefined} aria-label="Medios">
       <h3 className="text-sm">Medios</h3>
       <div className="mt-2">
         {m.tipo === "video" && m.video && <Reproductor video={m.video} />}
-        {m.tipo === "carrusel" && <Carrusel imagenes={m.imagenes} />}
+        {m.tipo === "carrusel" && <Carrusel imagenes={m.imagenes} marco={marco} />}
         {m.tipo === "imagen" && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={m.imagenes[0].url} alt="Imagen de la pieza" data-testid="imagen-pieza" className="w-full rounded-lg object-contain" />
+          <img
+            src={m.imagenes[0].url}
+            alt="Imagen de la pieza"
+            data-testid="imagen-pieza"
+            className="w-full rounded-lg bg-menta-claro object-contain"
+            style={marco}
+          />
         )}
         {!m.tipo && <p className="text-sm text-gris">Esta pieza todavía no tiene imagen ni video.</p>}
       </div>

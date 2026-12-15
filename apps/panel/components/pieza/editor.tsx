@@ -3,9 +3,10 @@
 // HU-10: editar texto, hashtags (chips), red y hora, con la revisión de estilo en vivo
 // (la misma de packages/estilo que usan el worker y la API).
 
-import { contarEmojis, contarExclamaciones, revisarTexto, type ReglasEstilo } from "@agencia/estilo";
+import { contarEmojis, contarExclamaciones, revisarTexto, SENAL_ESTADO, type ReglasEstilo } from "@agencia/estilo";
 import { useState } from "react";
 import { llamarApi } from "@/lib/cliente";
+import { avisoFormato } from "@/lib/combinacion";
 import { desdeLocalLima, localLima } from "@/lib/hora";
 import type { DetallePieza } from "@/lib/piezas";
 import { NOMBRE_RED } from "@/lib/redes";
@@ -31,6 +32,8 @@ export function EditorPieza({
   const [ocupado, setOcupado] = useState(false);
 
   const limite = red === "google_business" ? 1500 : 2200;
+  // HU-07 CA5: cambiar la red no rehace el medio; si no encaja, avisa (la red nueva igual se guarda).
+  const avisoRed = red !== pieza.red ? avisoFormato(pieza.formato, pieza.combinacion, red) : null;
   const largo = (hashtags.length ? `${texto.trim()}\n\n${hashtags.join(" ")}` : texto.trim()).length;
   const completo = [texto, ...hashtags].join(" ");
   const fallos = revisarTexto(texto, hashtags, reglas);
@@ -154,6 +157,11 @@ export function EditorPieza({
         </label>
       </div>
 
+      {avisoRed && (
+        <p role="note" data-testid="aviso-formato-editor" className="rounded-lg border-2 p-2" style={{ borderColor: SENAL_ESTADO.ambar }}>
+          <span className="font-semibold">El formato no encaja:</span> {avisoRed}
+        </p>
+      )}
       {fallos.length > 0 && (
         <ul className="rounded-lg bg-menta-claro p-2" data-testid="fallos-estilo">
           {fallos.map((f) => (

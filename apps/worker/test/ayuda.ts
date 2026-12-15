@@ -73,15 +73,22 @@ export async function prepararBase(admin: pg.Pool) {
 
 export const llamar = (agente: string, tarea: string) => JSON.stringify({ llamar: { agente, tarea } });
 
+const COMBINACION_FIXTURE = ['texto_imagen', 'texto_imagen', 'texto_imagen', 'solo_texto', 'texto_imagen', 'texto_carrusel'];
+const PROMPTS_FIXTURE = [1, 2, 3].map((escena) => ({
+  escena,
+  prompt: 'Paper cup on a light wooden table in a garden, no text, no logo',
+}));
+
 export function pieza(n: number, cambios: Record<string, unknown> = {}) {
   const dias = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
   const redes = ['instagram', 'facebook', 'instagram', 'linkedin', 'instagram', 'facebook'];
   return {
     fecha: dias[n % dias.length],
     hora: '12:30',
-    combinacion: 'texto_imagen',
+    // HU-07 CA2: el plan mezcla al menos 3 combinaciones (la 4.ª pieza va solo texto y la 6.ª en carrusel).
+    combinacion: COMBINACION_FIXTURE[n % 6],
     red: redes[n % redes.length],
-    formato: redes[n % redes.length] === 'linkedin' ? 'post' : 'imagen',
+    formato: redes[n % redes.length] === 'linkedin' ? 'post' : n % 6 === 5 ? 'carrusel' : 'imagen',
     redes_extra: [],
     motivo: 'Una sola idea que se entiende de un vistazo.',
     contexto: { tipo: 'fecha', referencia: 'Navidad', distritos: ['Miraflores'] },
@@ -91,7 +98,7 @@ export function pieza(n: number, cambios: Record<string, unknown> = {}) {
     referencias: [],
     texto: `Tu reunión de fin de año merece un buen café. Frappés al momento, también para los niños. Reserva tu fecha.`,
     hashtags: ['#MarkanaCafe', '#CoffeeCart', '#Lima'],
-    arte: { prompts: [{ escena: 1, prompt: 'Paper cup on a light wooden table in a garden, no text, no logo' }] },
+    arte: { prompts: PROMPTS_FIXTURE.slice(0, n % 6 === 5 ? 3 : 1) },
     guion: {},
     audio: {},
     montaje: {},
