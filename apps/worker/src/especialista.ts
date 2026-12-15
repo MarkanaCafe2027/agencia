@@ -84,9 +84,11 @@ export async function llamarAgente(
     throw new Error(`El agente ${agente.clave} no respondió: ${error}`);
   }
 
+  // Con respaldo, el paso sale ok pero guarda por qué falló el principal (D159).
+  const fallaPrincipal = respaldo && errores.length ? `El principal falló: ${errores.join(' | ')}` : null;
   await db.query(
     `update pasos_ejecucion set estado = 'ok', modelo_id = $2, uso_respaldo = $3, salida = $4,
-       tokens_entrada = $5, tokens_salida = $6, costo_usd = $7, duracion_ms = $8, actualizado_en = now()
+       tokens_entrada = $5, tokens_salida = $6, costo_usd = $7, duracion_ms = $8, error = $9, actualizado_en = now()
      where id = $1`,
     [
       paso.id,
@@ -97,6 +99,7 @@ export async function llamarAgente(
       respuesta.tokensSalida,
       costoUsd(usado, respuesta.tokensEntrada, respuesta.tokensSalida),
       Date.now() - inicio,
+      fallaPrincipal,
     ],
   );
   return respuesta.texto;

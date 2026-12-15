@@ -26,6 +26,8 @@ export function protocoloEquipo(especialistas: ConfigAgente[]): string {
     'Para encargar un trabajo a un especialista responde:',
     '{"llamar": {"agente": "<clave>", "tarea": "<instrucción completa, con todo el contexto que necesita>"}}',
     'Recibirás su respuesta en el siguiente mensaje. Encarga un trabajo por turno.',
+    'Escribe tareas breves: resume solo el contexto que el especialista necesita; nunca copies completa la respuesta de otro especialista.',
+    'Dentro de los textos del JSON, escapa las comillas dobles (\\") y los saltos de línea (\\n).',
     `Especialistas disponibles: ${especialistas.map((e) => e.clave).join(', ')}.`,
     'Cuando tengas el plan completo, responde con el JSON del plan (el de "Respuesta").',
   ].join('\n');

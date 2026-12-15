@@ -92,11 +92,19 @@ describe('HU-04 · plan semanal', () => {
     expect(modelos).toEqual(['claude-haiku-5.5', 'claude-haiku-5.5', 'qwen4-max']);
 
     const { rows } = await admin.query(
-      `select p.estado, p.uso_respaldo, m.model_id from pasos_ejecucion p
+      `select p.estado, p.uso_respaldo, m.model_id, p.error from pasos_ejecucion p
        join agentes a on a.id = p.agente_id join modelos_ia m on m.id = p.modelo_id
        where a.clave = 'copywriter'`,
     );
-    expect(rows).toEqual([{ estado: 'ok', uso_respaldo: true, model_id: 'qwen4-max' }]);
+    // D159: el paso sale ok, pero guarda por qué falló el principal.
+    expect(rows).toEqual([
+      {
+        estado: 'ok',
+        uso_respaldo: true,
+        model_id: 'qwen4-max',
+        error: 'El principal falló: claude-haiku-5.5 (intento 1): 503 | claude-haiku-5.5 (intento 2): 503',
+      },
+    ]);
     expect((await admin.query(`select estado from ejecuciones`)).rows[0].estado).toBe('ok');
   });
 

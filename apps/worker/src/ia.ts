@@ -3,6 +3,9 @@
 // (tipo_api) y en qué ruta (ruta_api). Sin ruta, usa la estándar de cada formato.
 // El plan Go exige x-opencode-session en cada pedido y pide que el cliente se identifique con su
 // User-Agent (D158).
+// Una respuesta cortada por el límite de tokens de salida es un error, no un texto a medias: así
+// se reintenta y pasa al respaldo como cualquier falla. El tiempo máximo por llamada sale de
+// IA_TIEMPO_MAX_MS (5 minutos por defecto), porque los modelos que razonan tardan más (D159).
 
 import { randomBytes } from 'node:crypto';
 import type { ModeloIA } from './tipos.js';
@@ -54,11 +57,19 @@ export class ErrorIA extends Error {
 
 const RUTA_POR_DEFECTO = { openai: 'v1/chat/completions', anthropic: 'v1/messages' } as const;
 
+export const TIEMPO_MAX_POR_DEFECTO_MS = 300_000;
+
+/** Tiempo máximo por llamada: IA_TIEMPO_MAX_MS si es un número positivo; si no, 5 minutos. */
+export function tiempoMaxDesdeEntorno(valor = process.env.IA_TIEMPO_MAX_MS): number {
+  const ms = Number(valor);
+  return valor && Number.isFinite(ms) && ms > 0 ? ms : TIEMPO_MAX_POR_DEFECTO_MS;
+}
+
 export function crearClienteOpenCode(
   baseUrl = process.env.OPENCODE_BASE_URL,
   clave = process.env.OPENCODE_KEY,
   fetchFn: typeof fetch = fetch,
-  tiempoMaxMs = 120_000,
+  tiempoMaxMs = tiempoMaxDesdeEntorno(),
 ): ClienteIA {
   if (!baseUrl) throw new Error('Falta OPENCODE_BASE_URL.');
   if (!clave) throw new Error('Falta OPENCODE_KEY.');
@@ -104,6 +115,9 @@ export function crearClienteOpenCode(
           signal: AbortSignal.timeout(tiempoMaxMs),
         });
       } catch (e) {
+        if ((e as Error).name === 'TimeoutError') {
+          throw new ErrorIA(`${p.modelo.modelId} no respondió en ${Math.round(tiempoMaxMs / 1000)} s.`);
+        }
         throw new ErrorIA(`No se pudo llamar a ${p.modelo.modelId}: ${(e as Error).message}`);
       }
       if (!r.ok) {
@@ -114,6 +128,14 @@ export function crearClienteOpenCode(
       const texto = anthropic
         ? (json.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('')
         : json.choices?.[0]?.message?.content;
+      const cortada = anthropic ? json.stop_reason === 'max_tokens' : json.choices?.[0]?.finish_reason === 'length';
+      if (cortada) {
+        const vacia = typeof texto !== 'string' || !texto.trim();
+        throw new ErrorIA(
+          `${p.modelo.modelId} se cortó al llegar al límite de ${p.maxTokens} tokens de salida` +
+            (vacia ? ' sin escribir la respuesta (los usó al razonar).' : '.'),
+        );
+      }
       if (typeof texto !== 'string' || !texto.trim()) {
         throw new ErrorIA(`${p.modelo.modelId} devolvió una respuesta vacía.`);
       }

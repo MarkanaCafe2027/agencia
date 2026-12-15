@@ -40,13 +40,15 @@ META="IG_TOKEN=$M-instagram FB_PAGE_TOKEN=$M-facebook"
 TENDENCIAS="APIFY_TOKEN=$M-apify CLIMA_API_KEY=$M-clima"
 
 # trabajo|TAREA|memoria|cpu|tiempo|reintentos|secretos extra
+# plan y rehacer tienen 60 minutos: el Director conversa con su equipo y los modelos que razonan
+# tardan más con 16.000 tokens de salida (D159).
 # shellcheck disable=SC2086
 TABLA="
-plan|plan_semanal|2Gi|2|30m|1|$(secretos $MEDIOS $TENDENCIAS)
+plan|plan_semanal|2Gi|2|60m|1|$(secretos $MEDIOS $TENDENCIAS)
 metricas|metricas|1Gi|1|15m|1|$(secretos $META)
 publicar|publicar|1Gi|1|5m|0|$(secretos $META)
 tendencias|tendencias|1Gi|1|15m|1|$(secretos $TENDENCIAS)
-rehacer|rehacer|2Gi|2|30m|0|$(secretos $MEDIOS)
+rehacer|rehacer|2Gi|2|60m|0|$(secretos $MEDIOS)
 "
 
 paso "Trabajos de $M"

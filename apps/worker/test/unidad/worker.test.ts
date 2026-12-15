@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { llenarMarcadores } from '../../src/config.ts';
 import { costoUsd } from '../../src/especialista.ts';
-import { crearClienteOpenCode, ErrorIA, sesionDe, USER_AGENT } from '../../src/ia.ts';
+import { crearClienteOpenCode, ErrorIA, sesionDe, tiempoMaxDesdeEntorno, USER_AGENT } from '../../src/ia.ts';
+import { protocoloEquipo } from '../../src/orquestador.ts';
 import { extraerJson } from '../../src/json.ts';
 import { esquemaPieza, fallosDePieza, validarPlan } from '../../src/piezas.ts';
 import { crearServidor } from '../../src/servidor-local.ts';
@@ -83,6 +84,53 @@ describe('cliente de IA (OpenCode Go)', () => {
   it('no arranca sin URL o sin clave', () => {
     expect(() => crearClienteOpenCode('', 'k')).toThrow('OPENCODE_BASE_URL');
     expect(() => crearClienteOpenCode('https://x', '')).toThrow('OPENCODE_KEY');
+  });
+
+  it('D159: si se cortó por el límite de tokens sin escribir nada, lo dice (formato OpenAI)', async () => {
+    const f = fetchFalso({ choices: [{ message: { content: '' }, finish_reason: 'length' }], usage: { completion_tokens: 100 } });
+    const ia = crearClienteOpenCode('https://x', 'k', f.fn);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toThrow(
+      'glm-5.3 se cortó al llegar al límite de 100 tokens de salida sin escribir la respuesta (los usó al razonar).',
+    );
+  });
+
+  it('D159: una respuesta a medias por el límite de tokens es un error, no un texto (formato Anthropic)', async () => {
+    const f = fetchFalso({ content: [{ type: 'text', text: '{"llamar": {"agente": "estratega", "tarea": "Selecc' }], stop_reason: 'max_tokens' });
+    const ia = crearClienteOpenCode('https://x', 'k', f.fn);
+    const error = await ia.pedir(pedido(modelo({ modelId: 'kimi-k3.1-pro', tipoApi: 'anthropic' }))).catch((e) => e);
+    expect(error).toBeInstanceOf(ErrorIA);
+    expect(error.message).toBe('kimi-k3.1-pro se cortó al llegar al límite de 100 tokens de salida.');
+  });
+
+  it('D159: una respuesta completa con finish_reason stop pasa igual que antes', async () => {
+    const f = fetchFalso({ choices: [{ message: { content: 'hola' }, finish_reason: 'stop' }] });
+    const ia = crearClienteOpenCode('https://x', 'k', f.fn);
+    expect((await ia.pedir(pedido(modelo()))).texto).toBe('hola');
+  });
+
+  it('D159: si el modelo pasa el tiempo máximo, dice cuántos segundos esperó', async () => {
+    // Un fetch que solo termina cuando se cancela la señal.
+    const colgado = ((_url: string, init: RequestInit) =>
+      new Promise((_ok, falla) => init.signal?.addEventListener('abort', () => falla(init.signal?.reason)))) as unknown as typeof fetch;
+    const ia = crearClienteOpenCode('https://x', 'k', colgado, 1000);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toThrow('glm-5.3 no respondió en 1 s.');
+  });
+
+  it('D159: el tiempo máximo sale de IA_TIEMPO_MAX_MS; sin un número válido, 5 minutos', () => {
+    expect(tiempoMaxDesdeEntorno(undefined)).toBe(300_000);
+    expect(tiempoMaxDesdeEntorno('')).toBe(300_000);
+    expect(tiempoMaxDesdeEntorno('abc')).toBe(300_000);
+    expect(tiempoMaxDesdeEntorno('0')).toBe(300_000);
+    expect(tiempoMaxDesdeEntorno('90000')).toBe(90_000);
+  });
+});
+
+describe('protocolo del Director (D159)', () => {
+  it('pide tareas breves, sin copiar respuestas completas, y comillas escapadas', () => {
+    const texto = protocoloEquipo([]);
+    expect(texto).toContain('Escribe tareas breves');
+    expect(texto).toContain('nunca copies completa la respuesta de otro especialista');
+    expect(texto).toContain('escapa las comillas dobles');
   });
 });
 
