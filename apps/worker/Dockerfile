@@ -14,6 +14,8 @@ COPY apps/worker apps/worker
 RUN npm run build -w @agencia/estilo && npm run build -w @agencia/worker
 
 FROM node:26-slim
+# FFmpeg arma los clips y el video; espeak-ng da las voces simuladas (Paso 8.1).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg espeak-ng && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json .npmrc ./

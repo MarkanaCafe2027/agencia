@@ -1,0 +1,58 @@
+// Interfaz común de los generadores de medios (Paso 8.2). El interruptor de medios_config solo
+// cambia cuál se usa: el simulado (8.1) y los adaptadores reales (E2b) cumplen lo mismo.
+
+export type TipoMedio = 'imagen' | 'video';
+export type FormatoMedio = '1:1' | '4:5' | '9:16';
+
+/** Tamaño en px de cada formato, desde tokens.json (FORMATOS). */
+export const PX: Record<FormatoMedio, [number, number]> = {
+  '4:5': [1080, 1350],
+  '9:16': [1080, 1920],
+  '1:1': [1080, 1080],
+};
+
+export interface Referencia {
+  /** Ruta en el bucket de la marca (marca/..., subidas/...). */
+  ruta: string;
+  bytes: Buffer;
+}
+
+export interface PedidoMedio {
+  prompt: string;
+  tipo: TipoMedio;
+  formato: FormatoMedio;
+  /** La imagen del libro de marca o la foto subida que el medio debe respetar. */
+  referencia?: Referencia;
+  /** Solo video. */
+  segundos?: number;
+}
+
+export interface MedioGenerado {
+  bytes: Buffer;
+  mime: string;
+  costoUsd: number;
+}
+
+export interface GeneradorMedios {
+  generar(p: PedidoMedio): Promise<MedioGenerado>;
+}
+
+export class ErrorMedios extends Error {
+  constructor(
+    public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'SIN_PROMPT' | 'SIMULADO_EN_LA_NUBE',
+    mensaje: string,
+  ) {
+    super(mensaje);
+    this.name = 'ErrorMedios';
+  }
+}
+
+/** Duración máxima de un video de la marca (CLAUDE.md: de 10 a 15 segundos). */
+export const MAX_SEGUNDOS_VIDEO = 15;
+
+export const EXTENSION: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'video/mp4': 'mp4',
+};

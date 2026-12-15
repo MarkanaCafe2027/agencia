@@ -7,6 +7,7 @@ import { cargarAgentes, cargarValores, fechaLima } from './config.js';
 import { llamarAgente } from './especialista.js';
 import { extraerJson } from './json.js';
 import { ErrorPlan, correrDirector } from './orquestador.js';
+import { generarMediosDePiezas, soloUuids } from './medios/piezas.js';
 import { esquemaCopy, fallosDeEstilo, type Pieza } from './piezas.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 import type { ReglasEstilo } from '@agencia/estilo';
@@ -18,7 +19,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type ResultadoPlan =
   | { estado: 'omitida'; motivo: string }
-  | { estado: 'ok'; ejecucionId: string; piezas: number; descartadas: string[] }
+  | { estado: 'ok'; ejecucionId: string; piezas: number; descartadas: string[]; conMedios: number }
   | { estado: 'error'; ejecucionId: string; motivo: string };
 
 /**
@@ -104,14 +105,16 @@ const vacio = (o: Record<string, unknown>) => Object.keys(o).length === 0;
 
 async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pieza[], cuentas: Map<string, string>) {
   const cliente = await deps.db.connect();
+  const ids: string[] = [];
   try {
     await cliente.query('begin');
     for (const p of piezas) {
       const guion = vacio(p.guion) && vacio(p.audio) && vacio(p.montaje) ? null : { guion: p.guion, audio: p.audio, montaje: p.montaje };
-      await cliente.query(
+      const { rows } = await cliente.query(
         `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, prompt_imagen, guion_video,
-                             estado, programada_para)
-         values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima')`,
+                             estado, programada_para, modo_fuente, referencias)
+         values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11)
+         returning id`,
         [
           ejecucionId,
           cuentas.get(p.red),
@@ -122,11 +125,15 @@ async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pi
           guion ? JSON.stringify(guion) : null,
           p.fecha,
           p.hora,
+          p.modo_fuente,
+          soloUuids(p.referencias),
         ],
       );
+      ids.push(rows[0].id);
     }
     await cliente.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
     await cliente.query('commit');
+    return ids;
   } catch (e) {
     await cliente.query('rollback').catch(() => {});
     throw e;
@@ -180,7 +187,16 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     }
     if (!listas.length) throw new ErrorPlan(`Ninguna pieza cumplió las reglas: ${descartadas.join('; ')}`);
 
-    await guardarPiezas(deps, ejecucionId, listas, cuentas);
+    const ids = await guardarPiezas(deps, ejecucionId, listas, cuentas);
+    // Paso 8.2: imagen o video de cada pieza. Un fallo deja la pieza con alerta, no tumba el plan.
+    const medios = await generarMediosDePiezas(
+      deps,
+      listas.map((p, i) => ({
+        id: ids[i], formato: p.formato, combinacion: p.combinacion, modo_fuente: p.modo_fuente,
+        referencias: p.referencias, arte: p.arte, guion: p.guion,
+      })),
+      nombreMarca,
+    );
     await avisar(
       deps.db,
       'plan_listo',
@@ -196,7 +212,7 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
       );
     }
     deps.log.info(`plan_semanal ${ejecucionId}: ok, ${listas.length} piezas.`);
-    return { estado: 'ok', ejecucionId, piezas: listas.length, descartadas };
+    return { estado: 'ok', ejecucionId, piezas: listas.length, descartadas, conMedios: medios.filter((m) => m.estado === 'ok').length };
   } catch (e) {
     const motivo = (e as Error).message;
     deps.log.error(`plan_semanal ${ejecucionId}: error: ${motivo}`);

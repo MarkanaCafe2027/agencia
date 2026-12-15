@@ -22,7 +22,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | `0b160a0` |
 | D2c | Métricas, Resultados e informe del Analista (HU-27) | Hecho el 2026-12-15 | `ba1a3ea` |
 | E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | `256767f` |
-| E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | (pendiente) |
+| E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | `f435361` |
+| E2a | Esquema de medios y generador simulado (8.1 y 8.2) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -35,6 +36,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `docker compose build panel` y abrir http://localhost:3000 | C2a | Tú |
 | `docker compose up -d gcs db` y `npm run referencias:subir` (sube logos, referencias y patrones al bucket local) | E1 | Tú |
 | Comparar las 7 muestras de `.local/muestras/` con el libro de marca (`npm run plantillas:muestras`) | E1b | Tú |
+| `docker compose build worker-markana` (ahora instala FFmpeg y espeak-ng) y probar un plan con `MEDIOS_MODO=simulado` | E2a | Tú |
 
 ## Decisiones
 
@@ -192,3 +194,32 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - `historia_encuesta`: menta claro, la pregunta y un espacio blanco para el sticker de encuesta. La API no puede poner stickers, así que esa historia va como paquete: el sticker se pone a mano. Se conecta cuando el Montador use las plantillas.
   - `historia_reserva`: el patrón verde, «Reserva tu fecha», una línea opcional, el vaso (o la foto de la pieza) y el botón «Escríbenos».
 - **D99. `historia_menu`:** toma la ficha `marca.productos` y la separa en «Para adultos» y «Para niños». Mientras los productos no tengan precio, no escribe ninguno y el botón dice «Cotiza tu evento por WhatsApp». Con precio lo muestra como `S/ 12` o `S/ 12.50`, y el botón dice «Reserva tu fecha por WhatsApp». Si la lista no entra en la historia, falla y no se sale del borde.
+
+### E2a · Esquema de medios y generador simulado (Pasos 8.1 y 8.2)
+
+- **D100. E2 se parte en cuatro:**
+  - **E2a:** el esquema `005_medios.sql` y el generador del worker con el proveedor simulado.
+  - **E2b:** los adaptadores de Vertex, FLUX, Kling y Runway, con respuestas grabadas.
+  - **E2c:** Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30).
+  - **E2d:** la Biblioteca (HU-20 a HU-22).
+
+  En `reglas_estilo` van los valores de `CLAUDE.md` (2 emojis, 3 hashtags, 1 exclamación y las 7 frases prohibidas), no los del plan (3 y 5). Son los mismos que `REGLAS_INICIALES`, así que el panel y el worker revisan igual que antes.
+- **D101. `referencias_marca`** suma `miniatura`, `nota` y `creada_en` para la Biblioteca. Archivar una referencia es `activa = false`: deja de ofrecerse a los agentes y no se borra el archivo. Se crea antes del `alter` de `piezas` (corrección 4). `npm run referencias:subir` ya registra las 24 referencias del libro.
+- **D102. Proveedores e interruptor:**
+  - **Simulado:** son dos filas más, `simulado_imagen` y `simulado_video`, sin costo. Así `medios_generados` siempre apunta a un proveedor.
+  - **Secretos:** llevan el prefijo de la base (`markana-flux-key`, `consultora-flux-key`).
+  - **`usar_proveedor`:** falla si la clave no existe o es de otro tipo, y quita el respaldo si quedaría igual al principal.
+  - **Límite:** no puede ser negativo.
+  - **Permisos:** van en `005_medios_permisos_<marca>.sql`, como en 004. El worker solo escribe `medios_generados`; el panel puede mover el interruptor y editar reglas y referencias.
+- **D103. Medios de cada pieza:** el plan guarda las piezas con `modo_fuente` y las `referencias` que eligió el Director (solo las que son UUID). Después genera los medios de a una pieza.
+  - **Qué genera según la combinación:** `texto_imagen` lleva una imagen. `texto_carrusel` lleva hasta 10; la pieza muestra la primera y todas quedan en `medios_generados`. `texto_video` y `solo_video` llevan un clip por escena, con los prompts del Director de arte y los segundos del Productor de video. Si las escenas suman más de 15 s, la última se acorta. Los clips se unen en un MP4 sin audio, que es provisorio: el montaje con voces, música y subtítulos llega en E3. `solo_texto` y `foto_tal_cual` no generan nada.
+  - **Formato:** el que pidió el Director de arte; si no lo dio, 9:16 para historias, reels, videos y estados, y 4:5 para el resto.
+  - **Referencias:** solo se usan las que existen y no están archivadas. Con `foto_subida`, la foto del dueño va primero y queda como `foto_base`.
+  - **Etiqueta de IA:** lo generado la activa.
+  - **Si falla:** la pieza queda con la columna `alerta` («No se pudo generar la imagen: …» o «Límite de gasto alcanzado») y llega un aviso, pero el plan no se cae. El panel muestra esa alerta en Semana y en el detalle, y «Aprobar todo» la salta.
+  - **Interruptor apagado:** no se genera nada ni queda alerta; solo se entregan los prompts.
+  - **Presupuesto:** antes de cada medio se suma lo gastado en el mes (hora de Lima) para ese tipo y se agrega lo estimado: el costo por imagen o por segundo de `proveedores_medios`. Si pasa el límite, no se genera y llega el aviso `limite_gasto`, que lleva a Ajustes. Vertex y Runway todavía no tienen precio cargado, así que se estiman en 0: hay que cargar `costo_unidad_usd` al configurarlos (13.7).
+  - **Reintentos:** dos con el principal y, si los dos fallan, dos con el respaldo. Cada intento queda en `medios_generados` como `ok` o `error`.
+- **D104. Bucket del worker** (`apps/worker/src/almacen.ts`): en local habla con el emulador (`STORAGE_EMULATOR_HOST`) y usa el bucket `BUCKET`, o `<marca>-local`. Lo generado va en `medios/AAAA/MM/<pieza>/<medio>.<ext>`. En la nube responde «se conecta en el Paso 11», igual que el panel (D80).
+- **D105. El simulado nunca corre en la nube:** el worker se detiene con error si `MEDIOS_MODO=simulado` y además existe `K_SERVICE` (como dice el plan) o `CLOUD_RUN_JOB`. Se agrega `CLOUD_RUN_JOB` porque el worker corre como Cloud Run Job, que define esa variable y no `K_SERVICE`. La guardia corre en `index.ts` y en el servidor local. La imagen del worker instala FFmpeg y espeak-ng; no se pudo construir aquí y queda en tu lista.
+- **D106. Inicio:** el límite de medios que muestra es la suma de los límites por tipo (imagen y video), porque `medios_config` tiene una fila por tipo.

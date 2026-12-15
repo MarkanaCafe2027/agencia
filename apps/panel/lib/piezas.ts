@@ -109,7 +109,7 @@ export async function semana(db: pg.Pool, desde: string, filtros: FiltrosSemana 
   const reglas = await reglasEstilo(db);
 
   const { rows } = await db.query(
-    `select p.id, p.estado, p.texto, p.idea,
+    `select p.id, p.estado, p.texto, p.idea, p.alerta as alerta_medios,
             to_char(p.programada_para at time zone 'America/Lima', 'YYYY-MM-DD') as fecha,
             to_char(p.programada_para at time zone 'America/Lima', 'HH24:MI') as hora,
             c.red, c.handle
@@ -147,7 +147,8 @@ export async function semana(db: pg.Pool, desde: string, filtros: FiltrosSemana 
       estado: r.estado,
       resumen: resumen(r.texto, r.idea),
       miniatura_url: null, // URLs firmadas: con la Biblioteca (bloque E2)
-      alerta: fallos[0] ?? null,
+      // Primero lo que falla del texto; si no, lo que dejó el generador de medios (D103).
+      alerta: fallos[0] ?? (r.estado === "borrador" || r.estado === "aprobada" ? r.alerta_medios : null) ?? null,
     });
   }
   return { desde, hasta, dias };
@@ -229,7 +230,7 @@ export async function detallePieza(db: pg.Pool, id: string, ahora: Date = new Da
     error: p.error,
     manual: p.manual,
     etiqueta_ia: p.etiqueta_ia,
-    alertas: fallosDe(texto, reglas),
+    alertas: [...fallosDe(texto, reglas), ...(p.alerta ? [p.alerta] : [])],
     limite_texto: p.red === "google_business" ? LIMITE_TEXTO_GOOGLE : LIMITE_TEXTO,
     redes_activas: redes.rows,
     historial: historial.rows.map((h) => ({ ...h, creada_en: new Date(h.creada_en).toISOString() })),
@@ -430,7 +431,7 @@ export async function aprobarLote(db: pg.Pool, cuerpo: { desde?: unknown; hasta?
   return enTransaccion(db, async (c) => {
     const reglas = await reglasEstilo(c);
     const { rows } = await c.query(
-      `select id, texto, programada_para from piezas
+      `select id, texto, programada_para, alerta from piezas
         where estado = 'borrador'
           and (programada_para at time zone 'America/Lima')::date between $1::date and $2::date
         order by programada_para
@@ -440,7 +441,7 @@ export async function aprobarLote(db: pg.Pool, cuerpo: { desde?: unknown; hasta?
     const omitidas: ResultadoLote["omitidas"] = [];
     const aprobar: string[] = [];
     for (const p of rows) {
-      const fallos = fallosDe(p.texto, reglas);
+      const fallos = [...fallosDe(p.texto, reglas), ...(p.alerta ? [p.alerta] : [])];
       if (p.programada_para.getTime() <= ahora.getTime()) omitidas.push({ id: p.id, motivo: MOTIVO_HORA_VENCIDA });
       else if (fallos.length) omitidas.push({ id: p.id, motivo: `alerta: ${fallos[0]}` });
       else aprobar.push(p.id);

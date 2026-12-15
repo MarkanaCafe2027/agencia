@@ -26,7 +26,8 @@ export async function gastoDelMes(db: pg.Pool, ahora: Date = new Date()): Promis
     hayMedios
       ? db.query(`select coalesce(sum(costo_usd), 0) as total from medios_generados where creado_en >= ${INICIO_MES}`, [t])
       : null,
-    hayConfig ? db.query(`select limite_mensual_usd from medios_config limit 1`) : null,
+    // Un límite por tipo (imagen y video, 005_medios.sql): Inicio muestra la suma (D106).
+    hayConfig ? db.query(`select sum(limite_mensual_usd) as limite_mensual_usd from medios_config`) : null,
   ]);
   const limite = config?.rows[0]?.limite_mensual_usd;
   return {

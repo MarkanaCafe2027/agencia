@@ -72,6 +72,8 @@ export function crearServidor(
 // Arranque real (node dist/servidor-local.js).
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { dependenciasDesdeEntorno } = await import('./arranque.js');
+  const { comprobarModoMedios } = await import('./medios/index.js');
+  comprobarModoMedios();
   const base = dependenciasDesdeEntorno();
   const puerto = Number(process.env.PUERTO_LOCAL ?? 8081);
   crearServidor((variables) => ({ ...base, variables })).listen(puerto, () => {

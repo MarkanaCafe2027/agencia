@@ -65,11 +65,12 @@ beforeEach(async () => {
   [ig, linkedin] = rows.map((r) => r.id);
 });
 
-async function pieza(estado: string, programada: string | null, cuenta = ig) {
-  await admin.query(
-    `insert into piezas (cuenta_social_id, formato, estado, programada_para) values ($1, 'post', $2, $3)`,
+async function pieza(estado: string, programada: string | null, cuenta = ig): Promise<string> {
+  const { rows } = await admin.query(
+    `insert into piezas (cuenta_social_id, formato, estado, programada_para) values ($1, 'post', $2, $3) returning id`,
     [cuenta, estado, programada],
   );
+  return rows[0].id;
 }
 
 async function gastoModelos(...montos: number[]) {
@@ -131,27 +132,25 @@ describe('Inicio (HU-03)', () => {
 
   it('CA2: US$1.20 en modelos y US$0.80 en medios, por separado y con el límite de medios', async () => {
     await gastoModelos(0.7, 0.5);
-    // Las tablas de medios llegan en el Paso 8 (005_medios.sql); aquí se crean con su forma mínima.
-    await admin.query(`create table if not exists medios_config (limite_mensual_usd numeric(8,2) not null default 10)`);
-    await admin.query(`truncate medios_config; insert into medios_config values (10)`);
+    // Tablas reales de 005_medios.sql (E2a): un límite por tipo; Inicio muestra la suma (D106).
+    await admin.query(`update medios_config set limite_mensual_usd = case tipo when 'imagen' then 6 else 4 end`);
+    const id = await pieza('borrador', '2026-12-15T15:00:00Z');
     await admin.query(
-      `create table if not exists medios_generados (id serial, costo_usd numeric(8,4), creado_en timestamptz not null default now())`,
+      `insert into medios_generados (pieza_id, proveedor_id, tipo, prompt, estado, costo_usd, creado_en)
+       select $1, p.id, p.tipo, 'prueba', 'ok', v.costo, v.creado::timestamptz
+         from (values (0.5, '2026-12-05T12:00:00Z'), (0.3, '2026-12-12T12:00:00Z'), (9, '2026-11-20T12:00:00Z')) as v(costo, creado),
+              proveedores_medios p where p.clave = 'flux'`,
+      [id],
     );
-    await admin.query(`truncate medios_generados;
-      insert into medios_generados (costo_usd, creado_en) values (0.5, '2026-12-05T12:00:00Z'), (0.3, '2026-12-12T12:00:00Z'),
-        (9, '2026-11-20T12:00:00Z')`);
-    await admin.query(`grant select on medios_config, medios_generados to panel_markana`);
-
     const d = await datosInicio(db('markana'), 'markana', AHORA);
     expect(d.gasto_mes).toEqual({ modelos_usd: 1.2, medios_usd: 0.8, limite_medios_usd: 10 });
-
-    await admin.query('drop table medios_config, medios_generados');
+    await admin.query(`update medios_config set limite_mensual_usd = 10`);
   });
 
-  it('sin las tablas de medios el gasto de medios es 0 y sin límite', async () => {
+  it('sin medios generados en el mes, el gasto de medios es 0 y el límite es la suma por tipo', async () => {
     await gastoModelos(1.2);
     const d = await datosInicio(db('markana'), 'markana', AHORA);
-    expect(d.gasto_mes).toEqual({ modelos_usd: 1.2, medios_usd: 0, limite_medios_usd: null });
+    expect(d.gasto_mes).toEqual({ modelos_usd: 1.2, medios_usd: 0, limite_medios_usd: 20 });
   });
 
   it('avisos: ejecuciones con error de los últimos 7 días y piezas en error', async () => {
