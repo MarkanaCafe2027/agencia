@@ -29,7 +29,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
 | E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | (pendiente) |
 | E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | `2fe5f42` (con D138, `63ec03f`) |
-| E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | (pendiente) |
+| E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | `c691068` |
+| E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -52,6 +53,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana`. Luego, con `MEDIOS_MODO=simulado` y la voz encendida en Ajustes › Medios: escuchar una muestra en Ajustes › Voces, abrir un reel y probar Otra voz | E3b | Tú |
 | `npm run db:reset:local` (nuevo `008_cuenta_instagram_markana.sql`) y revisar en Ajustes que la cuenta de Instagram diga `@markana_cafe` | D138 | Tú |
 | `npm run db:reset:local` (nuevo `009_redes_plan.sql`), `docker compose build panel worker-markana` y generar un plan eligiendo solo algunas redes | E3c | Tú |
+| Cerrar la Fase E en tu computadora: `npm run db:reset:local`, `docker compose build worker-markana`, encender los 4 medios en Ajustes › Medios con `MEDIOS_MODO=simulado`, lanzar un plan (`docker compose exec worker-markana node dist/lanzar.js plan_semanal`) y correr `npm run verificar:fase-e` | E4 (D140) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -418,3 +420,19 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Plan automático del lunes:** como no hay nadie para elegir, usa las redes sugeridas, o todas las activas si no hay ninguna sugerida. Lo mismo pasa con una ejecución del panel que llegue sin redes.
   - **De paso:** el filtro de tipos del Registro no tenía «Montaje de video» (E3b). Ya lo tiene.
   - **Pruebas:** 168 de unidad, 242 de base y 112 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades. Una vez falló la prueba del canal en vivo de C3 (una conexión por marca) con la suite completa. Sola pasó 3 de 3 veces: depende del tiempo cuando la máquina está cargada. No la toca E3c.
+
+### E4 · Cierre de la Fase E
+
+- **D140. Verificar el «Listo cuando» de la Fase E.** El plan de ejecución no tenía un bloque E4: la Fase E termina con E3. Lo que faltaba era comprobar su «Listo cuando» con el worker de verdad, y eso es E4.
+  - **El «Listo cuando» corregido:** «en local, un plan crea piezas con imagen, video, voces y música simulados, y un reel de 10 a 15 s se arma en menos de 5 minutos». Decía 20 s; la regla de marca es de 10 a 15 (D131).
+  - **Por qué hace falta tu computadora:** el plan real necesita la clave de OpenCode y el worker en Docker. Aquí la red no llega a los paquetes de Debian para construirlo. En la nube se comprobó lo mismo con respuestas de modelo grabadas: es la prueba «el reel sale…» de `montaje.test.ts`.
+  - **`npm run verificar:fase-e`** (`scripts/verificar-fase-e.mjs`) lee la última ejecución `plan_semanal`, o la que le pases por id, y marca cada punto con ✓ o ✗:
+    - el plan terminó bien y creó piezas, todas con imagen o video;
+    - hay imagen, clip de video, voces y música generados, y ningún medio falló;
+    - cada reel quedó montado, dura de 10 a 15 s, suena a −14 ±1 LUFS y tiene subtítulos;
+    - cada reel se armó en menos de 5 minutos, contados desde su primer medio hasta el fin del montaje.
+  - **Qué más dice:** los proveedores usados, para que se vea si fue simulado, y las alertas de cada reel. Termina con código 1 si algo no cumple.
+  - **Cómo lee la base:** corre `psql` dentro del contenedor `db`, como `db:reset:local`. Solo lee y no necesita claves.
+  - **`010_montaje_tiempo.sql`:** suma `montajes.terminado_en`, que el worker llena al terminar bien o mal. Antes solo se sabía cuándo empezaba un montaje.
+  - **Pruebas:** la prueba del reel corre el verificador sobre su plan simulado. Comprueba que todo sale en verde y que marca un reel de 20 s, un montaje sin hora de término, un id inválido y la base sin planes.
+  - **Resultado:** 168 pruebas de unidad, 242 de base y 112 de Playwright en verde, y 0 vulnerabilidades.

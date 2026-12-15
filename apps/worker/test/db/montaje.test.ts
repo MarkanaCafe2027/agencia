@@ -165,6 +165,29 @@ describe('montaje con voz y música simuladas (8.3 a 8.5, HU-23 CA2)', () => {
       { tipo: 'voz', rol: 'voz', clave: 'simulado_voz', costo: 0 },
       { tipo: 'musica', rol: 'musica', clave: 'simulado_musica', costo: 0 },
     ]);
+
+    // E4 (D140): el verificador del «Listo cuando» de la Fase E da todo en verde con este plan.
+    const verificar = (...args: string[]) => spawnSync('node', ['scripts/verificar-fase-e.mjs', ...args], { cwd: RAIZ, encoding: 'utf8' });
+    let v = verificar();
+    expect(v.stdout).toContain('Cumple el «Listo cuando» de la Fase E.');
+    expect(v.status, v.stdout).toBe(0);
+    expect(v.stdout).toMatch(/✓ «.+»: dura \d+(\.\d+)? s \(de 10 a 15\)\./);
+    expect(v.stdout).toMatch(/✓ «.+»: se armó en \d\.\d min \(menos de 5\)\./);
+    expect(v.stdout).toContain('Proveedores usados: simulado_imagen, simulado_musica, simulado_video, simulado_voz.');
+
+    // Un reel de 20 s o un montaje que no terminó no cumplen, y lo dice.
+    await admin.query(`update montajes set duracion_s = 20 where pieza_id = $1`, [video.id]);
+    v = verificar();
+    expect(v.status).toBe(1);
+    expect(v.stdout).toMatch(/✗ «.+»: dura 20 s \(de 10 a 15\)\./);
+    await admin.query(`update montajes set terminado_en = null where pieza_id = $1`, [video.id]);
+    expect(verificar().stdout).toContain('no se puede medir el tiempo');
+    expect(verificar('no-es-un-id').status).toBe(2);
+
+    await admin.query('truncate montajes, medios_generados, piezas, pasos_ejecucion, ejecuciones cascade');
+    v = verificar();
+    expect(v.status).toBe(1);
+    expect(v.stdout).toContain('No hay ningún plan semanal todavía.');
   }, 120_000);
 });
 

@@ -169,12 +169,13 @@ export async function montarVideoDePieza(
     await almacen.subir(subtitulos, Buffer.from(r.vtt), 'text/vtt');
     const alerta = alertas.length ? alertas.join(' ').slice(0, 300) : null;
     await deps.db.query(
-      `update montajes set estado = 'ok', archivo_final = $2, subtitulos = $3, duracion_s = $4, lufs = $5, alerta = $6 where id = $1`,
+      `update montajes set estado = 'ok', archivo_final = $2, subtitulos = $3, duracion_s = $4, lufs = $5, alerta = $6,
+                          terminado_en = now() where id = $1`,
       [montajeId, archivo, subtitulos, r.duracion_s, r.lufs, alerta],
     );
     return { montajeId, archivo, subtitulos, duracion_s: r.duracion_s, lufs: r.lufs, alerta };
   } catch (e) {
-    await deps.db.query(`update montajes set estado = 'error', error = $2 where id = $1`, [montajeId, (e as Error).message.slice(0, 500)]);
+    await deps.db.query(`update montajes set estado = 'error', error = $2, terminado_en = now() where id = $1`, [montajeId, (e as Error).message.slice(0, 500)]);
     throw new ErrorMedios('MONTAJE', `no se pudo montar el video: ${(e as Error).message}`);
   }
 }
