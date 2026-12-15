@@ -1,11 +1,12 @@
 // Ajustes queda fuera del grupo (activa): se abre aunque la marca esté apagada (HU-34).
-// Público (HU-16), Calendario (HU-17), Temas vetados (HU-19), Medios (HU-29), Voces (HU-31),
+// Público (HU-16), Calendario (HU-17), Temas vetados (HU-19), Preferencias (HU-15), Medios (HU-29), Voces (HU-31),
 // Estilo (HU-30) y Agentes y modelos (HU-28). La ficha de la marca y las redes llegan en sus bloques.
 
 import { notFound } from "next/navigation";
 import { AgentesYModelos } from "@/components/ajustes/agentes";
 import { Calendario } from "@/components/ajustes/calendario";
 import { Publico } from "@/components/ajustes/publico";
+import { Preferencias } from "@/components/ajustes/preferencias";
 import { TemasVetados } from "@/components/ajustes/temas-vetados";
 import { EstiloMarca } from "@/components/ajustes/estilo";
 import { Medios } from "@/components/ajustes/medios";
@@ -17,12 +18,14 @@ import { db } from "@/lib/db";
 import { leerEstilo } from "@/lib/estilo";
 import { esMarca } from "@/lib/marcas";
 import { listarMedios } from "@/lib/medios";
+import { listarPreferencias } from "@/lib/preferencias";
 import { listarVoces } from "@/lib/voces";
 
 const SECCIONES = [
   { id: "publico", nombre: "Público" },
   { id: "calendario", nombre: "Calendario" },
   { id: "temas", nombre: "Temas vetados" },
+  { id: "preferencias", nombre: "Preferencias" },
   { id: "medios", nombre: "Medios" },
   { id: "voces", nombre: "Voces" },
   { id: "estilo", nombre: "Estilo" },
@@ -36,9 +39,9 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
   const mes = fechaLima(new Date()).slice(0, 7);
   const [anio, numMes] = mes.split("-").map(Number);
   const finMes = `${mes}-${String(new Date(Date.UTC(anio, numMes, 0)).getUTCDate()).padStart(2, "0")}`;
-  const [{ agentes, modelos }, medios, estilo, voces, distritos, fechas, temas] = await Promise.all([
+  const [{ agentes, modelos }, medios, estilo, voces, distritos, fechas, temas, preferencias] = await Promise.all([
     listarAgentes(pool), listarMedios(pool), leerEstilo(pool), listarVoces(pool, marca),
-    listarDistritos(pool), listarFechas(pool, `${mes}-01`, finMes), listarTemas(pool),
+    listarDistritos(pool), listarFechas(pool, `${mes}-01`, finMes), listarTemas(pool), listarPreferencias(pool),
   ]);
 
   return (
@@ -60,6 +63,9 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
       </div>
       <div id="temas" className="mt-10 scroll-mt-4">
         <TemasVetados marca={marca} inicial={temas} />
+      </div>
+      <div id="preferencias" className="mt-10 scroll-mt-4">
+        <Preferencias marca={marca} inicial={preferencias} />
       </div>
       <div id="medios" className="mt-10 scroll-mt-4">
         <Medios marca={marca} medios={medios} />

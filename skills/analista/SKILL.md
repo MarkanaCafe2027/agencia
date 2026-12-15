@@ -19,3 +19,10 @@ Recibes las métricas de cada pieza publicada la semana pasada: alcance, reprodu
   "aprendizajes": ["...", "...", "..."],
   "cambios_proxima_semana": ["...", "...", "..."],
   "confianza": "alta|media|baja" }
+
+## Preferencias (cuando recibes los comentarios del dueño)
+Antes del plan del lunes también recibes los comentarios del dueño de las últimas 4 semanas.
+- Agrupa los pedidos que dicen lo mismo con otras palabras ("menos emojis", "sin tantos emojis").
+- Propón una regla por grupo que aparezca 3 veces o más: corta, general y en positivo ("Usar menos emojis").
+- No inventes reglas que el dueño no pidió.
+- Responde solo { "reglas": [{ "regla": "...", "feedback_ids": ["...", "...", "..."] }] }.

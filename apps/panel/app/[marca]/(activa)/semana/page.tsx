@@ -1,12 +1,14 @@
 // HU-06: la semana como calendario de 7 días (lista por día en el celular), con filtros en la URL,
-// Generar plan ahora (HU-05), Aprobar todo (HU-09) y el detalle de la pieza en un panel lateral.
+// Generar plan ahora (HU-05), Aprobar todo (HU-09), Comentar el plan (HU-14) y el detalle de la pieza en un panel lateral.
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DetallePieza } from "@/components/pieza/detalle";
 import { AprobarTodo } from "@/components/semana/aprobar-todo";
+import { ComentarPlan } from "@/components/semana/comentar-plan";
 import { GenerarPlan } from "@/components/semana/generar-plan";
 import { TarjetaPieza } from "@/components/semana/tarjeta-pieza";
+import { planParaComentar } from "@/lib/comentar-plan";
 import { hayDistritosActivos } from "@/lib/contexto";
 import { db } from "@/lib/db";
 import { hayPlanEnCurso } from "@/lib/ejecuciones";
@@ -44,13 +46,14 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
   const piezaId = typeof busqueda.pieza === "string" ? busqueda.pieza : undefined;
 
   const pool = db(marca);
-  const [datos, enCurso, reglas, abierta, redes, hayDistritos] = await Promise.all([
+  const [datos, enCurso, reglas, abierta, redes, hayDistritos, plan] = await Promise.all([
     semana(pool, desde, filtros),
     hayPlanEnCurso(pool),
     reglasEstilo(pool),
     piezaId ? detallePieza(pool, piezaId).catch(() => null) : null,
     redesParaPlan(pool),
     hayDistritosActivos(pool),
+    planParaComentar(pool, desde),
   ]);
 
   const base = { semana: pedida, red: filtros.red, estado: filtros.estado };
@@ -81,6 +84,7 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
       <div className="mt-4 flex flex-wrap items-start gap-3">
         <GenerarPlan marca={marca} enCurso={enCurso} redes={redes} sinDistritos={!hayDistritos} />
         <AprobarTodo marca={marca} desde={datos.desde} hasta={datos.hasta} borradores={borradores} />
+        {plan && <ComentarPlan marca={marca} plan={plan} />}
       </div>
 
       <form method="get" action={`/${marca}/semana`} className="mt-4 flex flex-wrap items-end gap-3 text-sm" aria-label="Filtros">

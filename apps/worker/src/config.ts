@@ -169,7 +169,7 @@ export async function cargarValores(
       ['tema', 'fuente', 'relevancia', 'motivo'],
     ),
     temas_vetados: lista(await filasDe(db, 'temas_vetados'), ['tema']), // solo los activos (HU-19 CA3)
-    preferencias: lista(await filasDe(db, 'preferencias_marca'), ['texto', 'preferencia', 'regla']),
+    preferencias: lista(await filasDe(db, 'preferencias_marca'), ['regla']), // solo las activas, una por línea (HU-15)
     feedback: deps.variables.FEEDBACK?.trim() || '',
   };
   return { valores, reglas };

@@ -144,3 +144,72 @@ export async function correrAnalista(deps: Dependencias, ejecucionId: string, an
     return null;
   }
 }
+
+// ---------- HU-15 (Paso 9.5, D144): preferencias aprendidas del feedback ----------
+
+export const DIAS_FEEDBACK = 28;
+export const MIN_VECES_PREFERENCIA = 3;
+
+const esquemaPreferencias = z.object({
+  reglas: z
+    .array(z.object({ regla: z.string(), feedback_ids: z.array(z.string()).default([]) }).catch({ regla: '', feedback_ids: [] }))
+    .catch([])
+    .default([]),
+});
+
+/** Solo grupos de 3 comentarios o más que de verdad le pasamos, con una regla de 5 a 200 caracteres. */
+export function normalizarPreferencias(texto: string, ids: string[]): { regla: string; feedback_ids: string[] }[] {
+  let crudo: unknown;
+  try {
+    crudo = extraerJson(texto);
+  } catch {
+    return [];
+  }
+  const validos = new Set(ids);
+  return esquemaPreferencias.parse(crudo).reglas.flatMap((r) => {
+    const regla = r.regla.trim();
+    const de = [...new Set(r.feedback_ids.filter((id) => validos.has(id)))];
+    return regla.length >= 5 && regla.length <= 200 && de.length >= MIN_VECES_PREFERENCIA ? [{ regla, feedback_ids: de }] : [];
+  });
+}
+
+/**
+ * Antes del plan, el Analista lee los comentarios del dueño de las últimas 4 semanas, agrupa los
+ * pedidos parecidos y propone una regla (apagada) por grupo de 3 o más. Si la regla ya existe, suma
+ * los comentarios nuevos a `veces`. Un fallo no detiene el plan.
+ */
+export async function proponerPreferencias(deps: Dependencias, ejecucionId: string, analista: ConfigAgente | undefined): Promise<number> {
+  if (!analista) return 0;
+  const { rows } = await deps.db.query(
+    `select id, texto, to_char(creado_en at time zone 'America/Lima', 'YYYY-MM-DD') as fecha
+       from feedback where creado_en > $1::timestamptz - make_interval(days => $2) order by creado_en`,
+    [deps.ahora(), DIAS_FEEDBACK],
+  );
+  if (rows.length < MIN_VECES_PREFERENCIA) return 0;
+  const tarea = [
+    `Estos son los comentarios del dueño de las últimas 4 semanas (${rows.length}).`,
+    `Agrupa los pedidos parecidos y propone una regla corta y general por cada grupo que aparezca ${MIN_VECES_PREFERENCIA} veces o más.`,
+    'Responde solo el JSON {"reglas": [{"regla": "Usar menos emojis", "feedback_ids": ["id", "id", "id"]}]}. Si no hay grupos, {"reglas": []}.',
+    `Comentarios (JSON):\n${JSON.stringify(rows)}`,
+  ].join('\n');
+  try {
+    const salida = await llamarAgente(deps, ejecucionId, analista, [{ rol: 'user', contenido: tarea }]);
+    const reglas = normalizarPreferencias(salida, rows.map((r) => r.id));
+    for (const r of reglas) {
+      await deps.db.query(
+        `insert into preferencias_marca (regla, origen, feedback_ids, veces) values ($1, 'feedback', $2::uuid[], cardinality($2::uuid[]))
+         on conflict (lower(btrim(regla))) do update
+           set veces = preferencias_marca.veces
+                       + (select count(*) from unnest(excluded.feedback_ids) x where not x = any(preferencias_marca.feedback_ids))::int,
+               feedback_ids = array(select distinct unnest(preferencias_marca.feedback_ids || excluded.feedback_ids)),
+               actualizada_en = now()`,
+        [r.regla, r.feedback_ids],
+      );
+    }
+    deps.log.info(`plan_semanal ${ejecucionId}: el Analista propuso ${reglas.length} preferencias.`);
+    return reglas.length;
+  } catch (e) {
+    deps.log.error(`plan_semanal ${ejecucionId}: no se pudieron proponer preferencias. ${(e as Error).message}`);
+    return 0;
+  }
+}

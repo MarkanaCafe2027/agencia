@@ -237,16 +237,18 @@ export async function rehacer(deps: Dependencias): Promise<ResultadoRehacer> {
     return { estado: 'error', motivo: 'Falta FEEDBACK_ID o no es válido.' };
   }
   const { rows: fs } = await db.query(
-    `update feedback set estado = 'procesando' where id = $1 and estado = 'pendiente' and pieza_id is not null
-     returning id, pieza_id, ejecucion_id, texto, cambiar, alternativas, ronda`,
+    `update feedback set estado = 'procesando' where id = $1 and estado = 'pendiente'
+     returning id, pieza_id, ejecucion_id, texto, cambiar, alternativas, ronda, excluir`,
     [feedbackId],
   );
   const f = fs[0];
   if (!f) {
-    const motivo = 'El feedback no existe, no es de una pieza o ya se procesó.';
+    const motivo = 'El feedback no existe o ya se procesó.';
     deps.log.error(`rehacer ${feedbackId}: ${motivo}`);
     return { estado: 'error', motivo, feedbackId };
   }
+  // HU-14: sin pieza, es un comentario sobre el plan completo.
+  if (!f.pieza_id) return rehacerPlan(deps, f);
   let ejecucionId: string = f.ejecucion_id;
   if (!ejecucionId) {
     const { rows } = await db.query(`insert into ejecuciones (tipo, estado) values ('rehacer', 'en_curso') returning id`);
@@ -325,7 +327,7 @@ export async function rehacer(deps: Dependencias): Promise<ResultadoRehacer> {
     );
     await db.query(`update feedback set estado = 'listo' where id = $1`, [feedbackId]);
     await db.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
-    if (alternativas.preferencia) await proponerPreferencia(deps, alternativas.preferencia);
+    if (alternativas.preferencia) await proponerPreferencia(deps, alternativas.preferencia, feedbackId);
     await avisar(
       db,
       'alternativas_listas',
@@ -355,6 +357,7 @@ async function guardarAlternativas(
   o: FilaOriginal,
   listas: { pieza: Pieza; cambio: string; medios: QueMedios }[],
   cuentas: Map<string, string>,
+  { reemplazar = false }: { reemplazar?: boolean } = {},
 ): Promise<string[]> {
   const cliente = await deps.db.connect();
   const ids: string[] = [];
@@ -371,7 +374,7 @@ async function guardarAlternativas(
                              contexto, objetivo, manual, version, pieza_padre_id, vigente, cambio,
                              archivo, etiqueta_ia, foto_base, medios_de)
          values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11,
-                 $12, $13, $14, $15, $16, $17, $18, $19, false, $20, $21, $22, $23, $24)
+                 $12, $13, $14, $15, $16, $17, $18, $19, $25, $20, $21, $22, $23, $24)
          returning id`,
         [
           ejecucionId, cuentas.get(p.red), p.formato, p.idea, textoFinal(p),
@@ -383,10 +386,13 @@ async function guardarAlternativas(
           copia ? o.etiqueta_ia : false,
           copia ? o.foto_base : null,
           copia ? (o.medios_de ?? o.id) : null,
+          reemplazar,
         ],
       );
       ids.push(rows[0].id);
     }
+    // HU-14 (D144): al rehacer el plan, la versión nueva reemplaza a la original sin elegir.
+    if (reemplazar) await cliente.query(`update piezas set estado = 'descartada', vigente = false where id = $1`, [o.id]);
     await cliente.query('commit');
     return ids;
   } catch (e) {
@@ -441,12 +447,139 @@ async function generarMedios(deps: Dependencias, o: FilaOriginal, listas: { piez
   }
 }
 
-/** Una regla general del comentario queda propuesta (apagada) en preferencias_marca; repetida, suma veces. */
-async function proponerPreferencia(deps: Dependencias, regla: string) {
-  const texto = regla.slice(0, 300);
-  const { rowCount } = await deps.db.query(
-    `update preferencias_marca set veces = veces + 1, actualizada_en = now() where lower(regla) = lower($1)`,
-    [texto],
+/**
+ * Una regla general del comentario queda propuesta (apagada) en preferencias_marca, con el
+ * comentario de origen; si ya existía, suma una vez (HU-15).
+ */
+export async function proponerPreferencia(deps: Pick<Dependencias, 'db'>, regla: string, feedbackId: string) {
+  const texto = regla.trim().slice(0, 200);
+  if (texto.length < 5) return;
+  await deps.db.query(
+    `insert into preferencias_marca (regla, origen, feedback_ids) values ($1, 'feedback', array[$2::uuid])
+     on conflict (lower(btrim(regla))) do update
+       set veces = preferencias_marca.veces + 1, actualizada_en = now(),
+           feedback_ids = array(select distinct unnest(preferencias_marca.feedback_ids || excluded.feedback_ids))`,
+    [texto, feedbackId],
   );
-  if (!rowCount) await deps.db.query(`insert into preferencias_marca (regla, origen) values ($1, 'feedback')`, [texto]);
+}
+
+// ---------- HU-14: comentar el plan completo (D144) ----------
+
+/** Valida la respuesta del Director al rehacer el plan: una pieza por cada original, en el mismo orden. */
+export function validarPlanRehecho(jsonDirector: unknown, originales: Pieza[]): Validacion<Alternativas> {
+  const r = esquemaRespuesta.safeParse(jsonDirector);
+  if (!r.success) return { ok: false, error: r.error.issues.map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`).join('; ') };
+  if (r.data.piezas.length !== originales.length) {
+    return { ok: false, error: `hay ${originales.length} piezas por rehacer y llegaron ${r.data.piezas.length}: una por cada una, en el mismo orden` };
+  }
+  const piezas: Pieza[] = [];
+  for (const [i, p] of r.data.piezas.entries()) {
+    const v = esquemaPieza.safeParse({ ...originales[i], ...p });
+    if (!v.success) return { ok: false, error: v.error.issues.map((x) => `piezas.${i}.${x.path.join('.')}: ${x.message}`).join('; ') };
+    piezas.push(v.data);
+  }
+  const cambios = piezas.map((_, i) => r.data.cambios[i]?.trim() || 'Rehecha con tu comentario del plan.');
+  return { ok: true, valor: { piezas, cambios, preferencia: r.data.preferencia_sugerida?.trim() || null } };
+}
+
+async function rehacerPlan(
+  deps: Dependencias,
+  f: { id: string; ejecucion_id: string | null; texto: string; excluir: string[] | null },
+): Promise<ResultadoRehacer> {
+  const { db } = deps;
+  const feedbackId = f.id;
+  // La ejecución propia la crea el panel (EJECUCION_ID); feedback.ejecucion_id es la del plan.
+  let ejecucionId = deps.variables.EJECUCION_ID ?? '';
+  if (!UUID.test(ejecucionId)) {
+    const { rows } = await db.query(`insert into ejecuciones (tipo, estado) values ('rehacer', 'en_curso') returning id`);
+    ejecucionId = rows[0].id;
+  }
+  let nombreMarca: string = deps.marca;
+  let ids: string[] = [];
+  try {
+    if (!f.ejecucion_id) throw new Error('El comentario no dice de qué plan es.');
+    // Las piezas que el panel dejó en «rehaciendo»: las vigentes en borrador del plan, sin las excluidas.
+    const { rows } = await db.query(
+      `with recursive cadena as (
+         select id from piezas where ejecucion_id = $1
+         union all
+         select p.id from piezas p join cadena c on p.pieza_padre_id = c.id
+       )
+       select id from piezas where id in (select id from cadena) and vigente and estado = 'rehaciendo'
+          and not (id = any($2::uuid[]))
+        order by programada_para, creada_en`,
+      [f.ejecucion_id, f.excluir ?? []],
+    );
+    ids = rows.map((r) => r.id);
+    if (!ids.length) throw new Error('No hay piezas en borrador para rehacer en este plan.');
+    const originales: FilaOriginal[] = [];
+    for (const id of ids) originales.push(await leerOriginal(deps, id));
+
+    const detalle = [
+      `Comentario del dueño sobre todo el plan: «${f.texto}»`,
+      `Rehaz estas ${ids.length} piezas en borrador, una alternativa por pieza y en el mismo orden. Puedes cambiar la combinación, la red, el formato y el horario si el comentario lo pide. Las aprobadas y publicadas no se tocan.`,
+      ...originales.map((o, i) => `${i + 1}. (id ${o.id}) ${JSON.stringify(o.pieza)}`),
+    ].join('\n');
+    const conFeedback: Dependencias = { ...deps, variables: { ...deps.variables, FEEDBACK: detalle } };
+    const { valores, reglas } = await cargarValores(conFeedback);
+    nombreMarca = valores.marca;
+    const agentes = await cargarAgentes(db, valores);
+    const pedido = [
+      'Modo rehacer del plan completo.',
+      detalle,
+      'Responde solo el JSON {"piezas": [...], "cambios": ["una frase por pieza"], "preferencia_sugerida": null}.',
+      'Cada pieza usa la forma del plan; los campos que no cambian puedes omitirlos: se copian de la original.',
+    ].join('\n');
+    const rehecho = await conversarDirector(
+      conFeedback, ejecucionId, agentes, pedido,
+      (j) => validarPlanRehecho(j, originales.map((o) => o.pieza)),
+      { que: 'el plan rehecho' },
+    );
+
+    const { rows: cuentasFilas } = await db.query('select distinct on (red) red, id from cuentas_sociales where activa order by red, id');
+    const cuentas = new Map<string, string>(cuentasFilas.map((c) => [c.red, c.id]));
+    const opciones = deps.medios ?? opcionesMediosDesdeEntorno();
+    const encendidos = await mediosEncendidos(deps, opciones);
+    const todo = marcados([]);
+    const nuevas: string[] = [];
+    const sinCambio: string[] = [];
+    for (const [i, alt] of rehecho.piezas.entries()) {
+      const o = originales[i];
+      const nombre = `«${o.pieza.idea.slice(0, 60)}»`;
+      let motivo: string | null = null;
+      if (!cuentas.has(alt.red)) motivo = `la red ${alt.red} no tiene cuenta activa`;
+      else if (!encendidos.video && COMBINACIONES_VIDEO.includes(alt.combinacion)) motivo = 'el video está apagado en Ajustes › Medios';
+      else if (fallosDePieza(alt).length) motivo = fallosDePieza(alt).join(' ');
+      const corregida = motivo ? null : await corregirEstilo(conFeedback, ejecucionId, agentes.get('copywriter'), alt, reglas);
+      if (!corregida) {
+        sinCambio.push(`${nombre}: ${motivo ?? fallosDeEstilo(alt, reglas).join(' ')}`);
+        continue;
+      }
+      const lista = [{ pieza: corregida, cambio: rehecho.cambios[i], medios: queMedios(o.pieza, corregida, todo) }];
+      const [id] = await guardarAlternativas(deps, ejecucionId, o, lista, cuentas, { reemplazar: true });
+      await generarMedios(deps, o, lista, [id]);
+      nuevas.push(id);
+    }
+    // Las que no se pudieron rehacer siguen como estaban.
+    await db.query(`update piezas set estado = 'borrador' where id = any($1::uuid[]) and estado = 'rehaciendo'`, [ids]);
+    if (!nuevas.length) throw new Error(`Ninguna pieza se pudo rehacer: ${sinCambio.join('; ')}`);
+
+    await db.query(`update feedback set estado = 'listo' where id = $1`, [feedbackId]);
+    await db.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
+    if (rehecho.preferencia) await proponerPreferencia(deps, rehecho.preferencia, feedbackId);
+    await avisar(db, 'alternativas_listas', `${nombreMarca}: rehicimos ${nuevas.length} piezas del plan con tu comentario`, '/semana');
+    if (sinCambio.length) {
+      await avisar(db, 'error', `${nombreMarca}: ${sinCambio.length} piezas quedaron como estaban. ${sinCambio.join('; ')}`, `/registro?ejecucion=${ejecucionId}`);
+    }
+    deps.log.info(`rehacer ${ejecucionId}: plan ${f.ejecucion_id}, ${nuevas.length} piezas rehechas.`);
+    return { estado: 'ok', ejecucionId, feedbackId, alternativas: nuevas, descartadas: sinCambio };
+  } catch (e) {
+    const motivo = (e as Error).message;
+    deps.log.error(`rehacer ${ejecucionId}: ${motivo}`);
+    if (ids.length) await db.query(`update piezas set estado = 'borrador' where id = any($1::uuid[]) and estado = 'rehaciendo'`, [ids]);
+    await db.query(`update feedback set estado = 'error' where id = $1`, [feedbackId]);
+    await db.query(`update ejecuciones set estado = 'error', terminada_en = now() where id = $1`, [ejecucionId]);
+    await avisar(db, 'error', `${nombreMarca}: no se pudo rehacer el plan con tu comentario. ${motivo}`, '/semana');
+    return { estado: 'error', motivo, ejecucionId, feedbackId };
+  }
 }

@@ -33,7 +33,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | `a2dfea9` |
 | F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | `ff81fef` |
 | F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | `7c6ed55` |
-| F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | (pendiente) |
+| F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | `29c50e1` |
+| F3d | Comentar el plan completo (HU-14) y Ajustes › Preferencias (HU-15) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` (cambió el Analista) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -60,6 +61,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego abrir una pieza del plan y revisar sus etiquetas, el bloque «Por qué» y las pestañas de redes extra | F3a (D141) | Tú |
 | `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana`. Luego, en Ajustes: agregar tus distritos (Público), revisar el calendario y completar las palabras clave de «competidores mencionados por nombre» con los nombres reales | F3b (D142) | Tú |
 | `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana`. Luego, con un plan generado: en una pieza, «Pedir alternativas» con «muy formal, más cercano y sin voz»; esperar el aviso, compararlas y «Usar esta» (Listo cuando del 9.4) | F3c (D143) | Tú |
+| `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego, con un plan generado: «Comentar el plan» con «más videos y nada de carruseles»; esperar el aviso y revisar la semana. Después, en Ajustes › Preferencias, activar una regla y generar el plan siguiente (Listo cuando del 9.5) | F3d (D144) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -555,3 +557,31 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - **Comparación (`/pieza/{id}/alternativas`):** la original a la izquierda y las alternativas a la derecha; en el celular se deslizan. Cada tarjeta muestra la vista previa, el texto, la combinación, la red, qué cambió, Usar esta y Usar y aprobar. Arriba va tu comentario y, abajo, el historial de todas las rondas.
     - **Detalle de la pieza:** muestra la versión y qué cambió, y enlaza al historial.
   - **Pruebas:** 188 de unidad, 286 de base y 130 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
+
+### F3d · Comentar el plan y preferencias
+
+- **D144. Comentar el plan completo y preferencias aprendidas (F3d, HU-14 y HU-15).**
+  - **Esquema, `014_feedback_plan_y_preferencias.sql`:**
+    - `feedback.excluir uuid[]`: las piezas que el dueño desmarcó al comentar el plan.
+    - `preferencias_marca.feedback_ids uuid[]`: de qué comentarios sale cada regla, para mostrarlos en Ajustes.
+    - La regla tiene de 5 a 200 caracteres y no se repite sin distinguir mayúsculas (índice único sobre `lower(btrim(regla))`).
+  - **Comentar el plan (HU-14):**
+    - El botón «Comentar el plan» aparece en la Semana cuando la semana tiene borradores vigentes de un plan semanal. Abre un modal (hoja inferior en el celular) con el comentario y la lista de borradores, con casillas para excluir alguno.
+    - `GET` y `POST /api/{marca}/ejecuciones/{id}/feedback` (202). El POST guarda el feedback **sin pieza** y con `ejecucion_id` = el plan, crea la ejecución `rehacer`, deja en «rehaciendo» las piezas no excluidas y lanza `rehacer` con `FEEDBACK_ID`, `MODO=plan` y `EJECUCION_ID`.
+    - Errores: `TEXTO_INVALIDO` y `EXCLUIR_INVALIDO` (400); `EJECUCION_NO_EXISTE` (404); `NO_ES_PLAN`, `SIN_PIEZAS` y `EN_CURSO` (409). Si el worker no responde, se deshace como en F3c (500 `LANZAMIENTO_FALLIDO`).
+    - Las piezas del plan incluyen las versiones nuevas que ya elegiste (se siguen por `pieza_padre_id`). Las aprobadas y publicadas no se tocan.
+    - **El worker** rehace con todos los especialistas una alternativa por pieza, en el mismo orden (`validarPlanRehecho`). Puede cambiar combinación, red, formato y horario.
+    - **Decisión: la versión nueva reemplaza a la original sin pasar por la comparación.** Queda vigente y en borrador; la original pasa a descartada y sigue en el historial de versiones. La historia pide «rehace todas las piezas», y elegir pieza por pieza en todo el plan sería lento.
+    - Comentar el plan **no cuenta como ronda** de HU-12.
+    - Cada pieza pasa por la revisión de HU-07 y por el estilo. La que no sirve queda como estaba y llega un aviso con el motivo. Si ninguna sirve, o el Director falla, todo vuelve a borrador sin alerta en las piezas: el plan no se perdió.
+    - Al terminar llega el aviso «rehicimos N piezas del plan con tu comentario», que abre la Semana.
+  - **Preferencias (HU-15):**
+    - **Cuándo propone el Analista:** en el plan semanal, después de su reporte. Lee los comentarios de las últimas 4 semanas (de piezas y del plan). Con menos de 3 no se le llama.
+    - Responde `{"reglas": [{"regla", "feedback_ids"}]}`. Solo quedan los grupos con 3 comentarios o más que de verdad existen y reglas de 5 a 200 caracteres. Se añadió esa sección al `SKILL.md` del Analista.
+    - La regla queda **propuesta y apagada**. Si ya existe, `veces` suma solo los comentarios nuevos (no se cuentan dos veces). La `preferencia_sugerida` del Director al rehacer también se guarda con su comentario de origen.
+    - **Ajustes › Preferencias:** Propuestas (con «Pedido N veces» y los comentarios de origen) y Activas. Botones: Activar, Desactivar, Editar texto, Borrar y Agregar regla (manual, activa).
+    - `GET` y `POST /api/{marca}/preferencias`, `PATCH` y `DELETE /api/{marca}/preferencias/{id}`. Se pueden usar con la marca apagada, como el resto de Ajustes.
+    - Errores: `REGLA_INVALIDA` (400); `PREFERENCIA_NO_EXISTE` (404); `PREFERENCIA_REPETIDA` y `MAX_PREFERENCIAS` (409).
+    - **Máximo 20 activas**, para no alargar las instrucciones de cada agente.
+    - `{{preferencias}}` recibe solo las reglas activas, una por línea. Antes mezclaba otras columnas.
+  - **Pruebas:** 192 de unidad, 298 de base y 136 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.

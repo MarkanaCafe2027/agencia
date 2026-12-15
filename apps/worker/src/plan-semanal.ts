@@ -1,7 +1,7 @@
 // HU-04: TAREA=plan_semanal. Crea la ejecución, corre al Analista y al Director con su
 // equipo, revisa el estilo de cada texto y guarda las piezas en borrador.
 
-import { correrAnalista } from './analista.js';
+import { correrAnalista, proponerPreferencias } from './analista.js';
 import { avisar } from './avisos.js';
 import { cargarAgentes, cargarValores, fechaLima } from './config.js';
 import { llamarAgente } from './especialista.js';
@@ -249,6 +249,8 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     let agentes = await cargarAgentes(deps.db, valores);
 
     await correrAnalista(deps, ejecucionId, agentes.get('analista'));
+    // HU-15: con los comentarios de 4 semanas propone preferencias (quedan apagadas hasta que las actives).
+    await proponerPreferencias(deps, ejecucionId, agentes.get('analista'));
     // El reporte del Analista recién hecho entra a {{reporte_analista}}.
     const recargado = await cargarValores(deps, redes);
     agentes = await cargarAgentes(deps.db, recargado.valores);
