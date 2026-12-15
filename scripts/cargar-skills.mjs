@@ -3,6 +3,8 @@
 // Uso: npm run skills:cargar            (las dos bases)
 //      npm run skills:cargar -- markana (una sola base)
 // Corre psql dentro del contenedor db (docker compose up -d db).
+//      node scripts/cargar-skills.mjs --sql  (solo imprime el SQL: lo usa infra/08_db_scripts.sh
+//                                             para cargar los skills en Cloud SQL, D157)
 
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -10,7 +12,8 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const TODAS = ['markana', 'consultora'];
-const pedidas = process.argv.slice(2);
+const soloSql = process.argv.includes('--sql');
+const pedidas = process.argv.slice(2).filter((a) => a !== '--sql');
 const bases = pedidas.length ? pedidas : TODAS;
 for (const b of bases) {
   if (!TODAS.includes(b)) {
@@ -58,6 +61,13 @@ select a.id, coalesce((select version from ult), 0) + 1, ${c}
 from agentes a
 where a.clave = ${k} and coalesce((select contenido from ult), '') <> ${c}
 returning ${k} || ' v' || version;`;
+}
+
+// Sin begin/commit: quien lo reciba lo corre en una transacción (psql -1 en 08_db_scripts.sh).
+// Cada versión nueva sale como una línea «<clave> v<n>».
+if (soloSql) {
+  process.stdout.write(`${skills.map(sqlDe).join('\n')}\n`);
+  process.exit(0);
 }
 
 for (const base of bases) {

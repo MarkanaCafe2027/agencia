@@ -8,6 +8,8 @@
 #   Manager: <marca>-db-worker (solo su worker) y <marca>-db-panel (solo sa-panel).
 # - Cada script corre en una transacción y se anota en control.scripts_aplicados: si lo vuelves a
 #   correr, solo aplica los nuevos.
+# - Al final carga skills/*/SKILL.md en skill_versiones, como npm run skills:cargar en local
+#   (D157): solo crea una versión nueva del agente cuyo skill cambió. Necesita Node.
 source "$(dirname "$0")/config.sh"
 
 source "$(dirname "$0")/lib_db.sh"
@@ -59,3 +61,12 @@ SQL
   done
 done
 ok "Bases al día"
+
+paso "Skills de los agentes (skills/*/SKILL.md)"
+command -v node >/dev/null || falla "Necesitas Node para leer los skills (Cloud Shell ya lo trae)."
+sql_skills="$(node "$RAIZ/scripts/cargar-skills.mjs" --sql)" || falla "No pude leer los skills de skills/."
+for m in $MARCAS; do
+  nuevas=$(printf '%s\n' "$sql_skills" | psql_nube "$m" -A -t | grep -E ' v[0-9]+$' || true)
+  if [ -n "$nuevas" ]; then ok "$m: $(echo "$nuevas" | wc -l | tr -d ' ') versiones nuevas ($(echo "$nuevas" | paste -sd, - | sed 's/,/, /g'))"
+  else ok "$m: skills sin cambios"; fi
+done

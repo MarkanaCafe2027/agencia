@@ -220,6 +220,26 @@ describe('scripts de infra/', () => {
     const de = (m: string, o: string) => sql.filter((f) => !f.endsWith(`_${o}.sql`));
     expect(aplicados).toEqual([...de('markana', 'consultora'), ...de('consultora', 'markana')]);
     expect(r.psql).toMatch(/port=\d+ user=postgres dbname=markana sslmode=disable -q -v ON_ERROR_STOP=1 -1 -f -/);
+
+    // D157: después de los scripts, los 10 skills a cada base, en una transacción.
+    const bloques = r.sql.split('\n----\n');
+    const skills = bloques.filter((b) => b.includes('insert into skill_versiones'));
+    expect(skills).toHaveLength(2);
+    for (const b of skills) {
+      expect(b.match(/insert into skill_versiones/g)).toHaveLength(10);
+      expect(b).not.toMatch(/^\s*(begin|commit);/m);
+    }
+    expect(bloques.findIndex((b) => b.includes('insert into skill_versiones'))).toBeGreaterThan(bloques.findLastIndex((b) => b.includes('scripts_aplicados (nombre) values')));
+    expect(r.psql).toMatch(/dbname=consultora sslmode=disable -q -v ON_ERROR_STOP=1 -1 -A -t -f -/);
+    expect(r.stdout).toMatch(/markana: skills sin cambios/);
+  });
+
+  it('D157: 08 dice qué skills cambiaron en cada base', () => {
+    const claves = ['pg', 'pg', 'wm', 'wm', 'pm', 'pm', 'wc', 'wc', 'pc', 'pc'].join('\n') + '\n';
+    const r = correr('08_db_scripts.sh', { entrada: claves, env: { PSQL_RESPUESTA: 'director v2\nanalista v2\n' } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/markana: 2 versiones nuevas \(director v2, analista v2\)/);
+    expect(r.stdout).toMatch(/consultora: 2 versiones nuevas/);
   });
 
   it('13.1 y 13.6: los 5 trabajos de Markana con sus secretos, y quién puede lanzarlos', () => {

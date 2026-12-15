@@ -818,3 +818,14 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - Los ids de Meta no van en la tabla: llegan por `IG_USER_ID` y `FB_PAGE_ID` (`10_jobs.sh`).
   - Solo agrega una red si no tiene ninguna cuenta, así que no pisa lo que ya cargaste. LinkedIn queda fuera hasta que se use.
   - Para la nube: `git pull` y `08_db_scripts.sh` en Cloud Shell. Una prueba nueva (`apps/worker/test/db/cuentas.test.ts`) lo comprueba.
+
+- **D157. Los skills de los agentes también se cargan en Cloud SQL (`08_db_scripts.sh`, 15 de diciembre).** «Generar plan» fallaba en la nube. El trabajo `markana-plan` (ejecución `markana-plan-ncjzj`) se detenía al instante con «El agente director no tiene skill: corre npm run skills:cargar». Lo diagnosticó otra sesión de Claude Code.
+  - **Causa:** `skill_versiones` no la llena ningún script de `db/sql/`. Solo `npm run skills:cargar`, que escribe en la base de Docker. `08_db_scripts.sh` llevaba a la nube los scripts SQL pero no los skills, y en local nunca se notó.
+  - **Arreglo:**
+    - `scripts/cargar-skills.mjs --sql` imprime el mismo SQL sin mandarlo a Docker.
+    - `08_db_scripts.sh` termina enviándolo a cada base por el proxy, en una transacción. Solo crea versión nueva del agente cuyo `SKILL.md` cambió, así que repetir el 08 es seguro y, de paso, sube los skills editados.
+    - Necesita Node, que Cloud Shell ya trae.
+  - **Pruebas:**
+    - `test/infra.test.ts`: los 10 skills llegan a las dos bases después de los scripts, y el 08 dice qué versiones son nuevas.
+    - `apps/worker/test/db/skills-nube.test.ts`: en una base sin skills carga los 10 en v1, y repetido no crea nada.
+  - **Para la nube:** `git pull` y `08_db_scripts.sh` en Cloud Shell. Después, otra vez «Generar plan». Si sale otro error, sus registros lo dirán (por ejemplo, la clave de OpenCode).
