@@ -1,5 +1,6 @@
 // HU-32: lógica de la vista sin React ni Three.js (se prueba con Vitest).
 
+import { COLOR, SENAL_ESTADO, TINTA } from "@agencia/estilo";
 import type { AgenteVista, EjecucionVista, FotoAgencia, PasoVista } from "./agencia";
 
 export type EstadoAgente = "espera" | "pensando" | "terminado" | "error";
@@ -11,12 +12,12 @@ export const NOMBRE_ESTADO: Record<EstadoAgente, string> = {
   error: "Con error",
 };
 
-/** Colores de la escena: gris, verde Markana, verde oscuro (tokens.json) y el rojo de estado (D47). */
+/** Colores de la escena: tinta apagada (D92), verde Markana, verde oscuro (tokens.json) y el rojo de estado (D47). */
 export const COLOR_ESTADO: Record<EstadoAgente, string> = {
-  espera: "#9A9A9A",
-  pensando: "#34C29A",
-  terminado: "#12916B",
-  error: "#D64545",
+  espera: TINTA.apagada,
+  pensando: COLOR.verdeMarkana,
+  terminado: COLOR.verdeOscuro,
+  error: SENAL_ESTADO.rojo,
 };
 
 export interface EstadoDeAgente {

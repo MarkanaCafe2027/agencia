@@ -1,21 +1,22 @@
 @import "tailwindcss";
 
-/* Colores del libro de marca (markana_marca/tokens.json). Sin modo oscuro: el panel
-   usa fondos blancos o menta claro. --acento, --sobre-acento y --titulo los pone
-   app/[marca]/layout.tsx con el color de la marca elegida. */
+/* Colores del libro de marca: las variables --t-* las pone app/layout.tsx desde
+   @agencia/estilo (tokens.json), la única fuente (D91). Aquí no se escribe ningún hex.
+   Sin modo oscuro: el panel usa fondos blancos o menta claro. --acento, --sobre-acento
+   y --titulo los pone app/[marca]/layout.tsx con el color de la marca elegida. */
 :root {
-  --acento: #34c29a;
-  --sobre-acento: #1b1b1b;
-  --titulo: #12916b;
+  --acento: var(--t-verde-markana);
+  --sobre-acento: var(--t-negro);
+  --titulo: var(--t-verde-oscuro);
 }
 
 @theme inline {
-  --color-markana: #34c29a;
-  --color-verde-oscuro: #12916b;
-  --color-negro: #1b1b1b;
-  --color-blanco: #ffffff;
-  --color-menta-claro: #ddf5ec;
-  --color-gris: #5c5c5c;
+  --color-markana: var(--t-verde-markana);
+  --color-verde-oscuro: var(--t-verde-oscuro);
+  --color-negro: var(--t-negro);
+  --color-blanco: var(--t-blanco);
+  --color-menta-claro: var(--t-menta-claro);
+  --color-gris: var(--t-tinta-secundaria);
   --color-acento: var(--acento);
   --color-sobre-acento: var(--sobre-acento);
   --color-titulo: var(--titulo);
@@ -24,8 +25,8 @@
 }
 
 body {
-  background: #ffffff;
-  color: #1b1b1b;
+  background: var(--t-blanco);
+  color: var(--t-negro);
   font-family: var(--font-dm-sans), sans-serif;
 }
 
@@ -39,6 +40,6 @@ h3 {
 }
 
 :focus-visible {
-  outline: 3px solid #1b1b1b;
+  outline: 3px solid var(--t-negro);
   outline-offset: 2px;
 }

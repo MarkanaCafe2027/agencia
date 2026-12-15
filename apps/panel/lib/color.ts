@@ -1,8 +1,8 @@
 // Color de texto legible sobre el color de acento de la marca.
 // Markana: negro sobre verde Markana (combinación permitida en tokens.json).
 
-const NEGRO = "#1B1B1B";
-const BLANCO = "#FFFFFF";
+const NEGRO = COLOR.negro;
+const BLANCO = COLOR.blanco;
 
 function luminancia(hex: string): number {
   const n = hex.replace("#", "");
@@ -21,4 +21,5 @@ export function contraste(a: string, b: string): number {
 /** Negro o blanco, el que contraste más con el fondo. */
 export function textoSobre(fondo: string): string {
   return contraste(fondo, NEGRO) >= contraste(fondo, BLANCO) ? NEGRO : BLANCO;
-}
+}import { COLOR } from "@agencia/estilo";
+

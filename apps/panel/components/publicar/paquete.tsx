@@ -4,6 +4,7 @@
 // markana_AAAAMMDD_HHMM_red.ext), Copiar texto (con hashtags; Google Business sin ellos) y
 // «Ya lo publiqué» con el enlace opcional.
 
+import { SENAL_ESTADO } from "@agencia/estilo";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { llamarApi } from "@/lib/cliente";
@@ -11,7 +12,7 @@ import type { Paquete } from "@/lib/paquetes";
 import { NOMBRE_RED } from "@/lib/redes";
 
 const boton = "inline-flex items-center justify-center rounded-full border-2 px-4 py-2 font-semibold leading-6 disabled:opacity-50";
-const AMBAR = "#E8A317"; // señal de estado (D47), siempre con la palabra «Vencido» al lado
+const AMBAR = SENAL_ESTADO.ambar; // señal de estado (D47), siempre con la palabra «Vencido» al lado
 
 export function TarjetaPaquete({ marca, paquete, hora, abierto }: { marca: string; paquete: Paquete; hora: string; abierto: boolean }) {
   const router = useRouter();

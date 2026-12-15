@@ -4,6 +4,7 @@
 // lista si no hay WebGL), el equipo con su estado, el panel lateral del agente elegido y la
 // repetición de una ejecución pasada a 10x. Se mantiene al día con el canal en vivo.
 
+import { TINTA } from "@agencia/estilo";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DetallePaso, FotoAgencia } from "@/lib/agencia";
@@ -309,7 +310,7 @@ export function VistaAgencia({ marca, inicial }: { marca: string; inicial: FotoA
                 <h2 className="text-lg">{elegidoAgente.nombre}</h2>
                 <span
                   className="rounded-full px-2 py-0.5 text-xs font-semibold text-white"
-                  style={{ background: estados.get(elegidoAgente.clave)!.estado === "espera" ? "#5C5C5C" : COLOR_ESTADO[estados.get(elegidoAgente.clave)!.estado] }}
+                  style={{ background: estados.get(elegidoAgente.clave)!.estado === "espera" ? TINTA.secundaria : COLOR_ESTADO[estados.get(elegidoAgente.clave)!.estado] }}
                 >
                   {NOMBRE_ESTADO[estados.get(elegidoAgente.clave)!.estado]}
                 </span>

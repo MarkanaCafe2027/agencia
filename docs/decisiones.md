@@ -21,6 +21,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | D2a | Publicador de Instagram y Facebook, Reintentar y Pasar a paquete (Paso 7, HU-24) | Hecho el 2026-12-14. `npm run db:reset:local` y llenar `cuentas_sociales.id_cuenta` | `55919ff` |
 | D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | `0b160a0` |
 | D2c | Métricas, Resultados e informe del Analista (HU-27) | Hecho el 2026-12-15 | `ba1a3ea` |
+| E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -31,6 +32,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Tabla de IDs, rutas y tipo de API de los 10 modelos de OpenCode Go | B3 (prompt de Chrome) | Tú + Chrome; luego Code actualiza `002_catalogo.sql` |
 | `docker compose build worker-markana` (aquí Docker Hub limitó las descargas) | C1b | Tú |
 | `docker compose build panel` y abrir http://localhost:3000 | C2a | Tú |
+| `docker compose up -d gcs db` y `npm run referencias:subir` (sube logos, referencias y patrones al bucket local) | E1 | Tú |
 
 ## Decisiones
 
@@ -163,3 +165,10 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D89. Gráficos:** barras horizontales de un solo tono, el verde oscuro `#12916B` (pasa el contraste 3:1 sobre blanco; el verde Markana no llega), con el número al final de cada barra. El detalle sale al pasar el mouse, al enfocar con el teclado o al tocar en el celular. La tabla de piezas sirve también como vista en tabla. En el celular la tabla se desliza hacia un lado.
 - **D90. Reporte del Analista:** corre dentro del plan del lunes, antes que el Director, con una fila por pieza publicada en los últimos 7 días y sus últimas métricas (las manuales van marcadas «sin métricas»). Su respuesta se valida: como mucho 5 aprendizajes, 3 cambios y 3 mejores y peores, solo con piezas que de verdad analizó; con menos de 3 piezas la confianza queda en baja (CA4). El reporte limpio queda como salida de su paso y entra como `{{reporte_analista}}` (CA3). Sin piezas publicadas no se le llama. Si falla o no responde un JSON, el plan sigue con el reporte anterior (antes, un fallo del Analista tumbaba el plan).
 
+### E1 · Paquete de marca y colores (Paso 8.1)
+
+- **D91. `tokens.json` es la única fuente de colores y letras.** La copia vive en `packages/estilo/src/tokens.json` y no en `packages/estilo/tokens.json` como dice el prompt: así el compilador la lleva a `dist` junto al código que la importa. Una prueba falla si la copia deja de ser igual a `markana_marca/tokens.json`. `@agencia/estilo` exporta `TOKENS`, `COLOR` (los 7 colores por nombre), `LETRA` (Fredoka y DM Sans) y `FORMATOS` (tamaños por red). El panel recibe los colores como variables CSS `--t-*` que arma `app/layout.tsx` desde `COLOR`; `globals.css` y los componentes ya no escriben ningún hex. Las letras se cargan con `next/font`, que exige el nombre escrito: una prueba comprueba que son las de `LETRA`.
+- **D92. Tintas del panel en vez de grises.** Los grises `#5C5C5C` y `#9A9A9A` no estaban en el libro y el libro dice «grises no». Se cambian por `TINTA.secundaria` (el negro de marca al 72 % sobre blanco, `#5B5B5B`, contraste 7:1) para textos secundarios y `TINTA.apagada` (al 45 %) para estados apagados como borrador o descartada. Solo se usan en el panel, nunca en piezas.
+- **D93. Prueba de hex.** `packages/estilo/test/marca.test.ts` revisa el panel (`app`, `components`, `lib`), `apps/worker/src`, `apps/programador`, `packages/estilo/src` y `scripts`. Falla con cualquier hex escrito fuera de `marca.ts` y `tokens.json`, y si `marca.ts` tiene un hex que no sea de `tokens.json` o una de las dos señales de estado (ámbar y rojo, D47). Las carpetas de pruebas no se revisan: ahí aparece, por ejemplo, el color de la consultora, que es su propia marca y sale de su fila en `marcas`, nunca del código.
+- **D94. `npm run referencias:subir`** (`scripts/subir-referencias.mjs`): crea el bucket si falta (`BUCKET` o `markana-local`), sube cada archivo de `markana_marca/logos`, `referencias` y `patrones` como `marca/<carpeta>/<archivo>` (si ya estaba lo reemplaza, así un logo corregido llega al bucket) y antes comprueba que estén los 24 archivos que nombra `referencias_marca.sql`. Después ejecuta ese SQL en la base markana solo si ya existe la tabla `referencias_marca` (la crea `005_medios.sql` en E2, corrección 4) y si todavía no tiene filas `libro_marca`, así se puede correr varias veces. Hasta E2 sube los archivos y avisa que hay que volver a correrlo. Es solo para el emulador local; en la nube los archivos se suben en el Paso 11.
+- **D95. Simulador de imágenes y subtítulos.** Todavía no existen (llegan en E2 y E3). Toman sus colores, letras y tamaños de `COLOR`, `LETRA` y `FORMATOS` de `@agencia/estilo`; la prueba de hex ya revisa `apps/worker/src`, donde van a estar.

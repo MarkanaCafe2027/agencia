@@ -2,7 +2,7 @@
   "name": "agencia",
   "private": true,
   "type": "module",
-  "description": "Agencia de agentes de marketing para Markana Caf\u00e9",
+  "description": "Agencia de agentes de marketing para Markana Café",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -13,6 +13,7 @@
   "scripts": {
     "auditar": "npm audit --omit=dev --audit-level=high",
     "local:bucket": "node scripts/crear-bucket-local.mjs",
+    "referencias:subir": "node scripts/subir-referencias.mjs",
     "db:reset:local": "node scripts/reset-db-local.mjs",
     "test:db": "vitest run --project db",
     "skills:cargar": "node scripts/cargar-skills.mjs",

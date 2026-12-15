@@ -1,6 +1,7 @@
 // Detalle de una pieza (servidor): cuenta de destino bien visible, texto, arte o guion,
 // alertas de estilo, historial y acciones.
 
+import { SENAL_ESTADO } from "@agencia/estilo";
 import type { ReglasEstilo } from "@agencia/estilo";
 import { ESTADO_UI } from "@/lib/estados";
 import { fechaHoraLarga } from "@/lib/formato";
@@ -56,7 +57,7 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
       </p>
 
       {pieza.error && (
-        <p role="note" data-testid="error-publicacion" className="mt-3 rounded-lg border-2 border-[#D64545] p-2 text-sm">
+        <p role="note" data-testid="error-publicacion" className="mt-3 rounded-lg border-2 p-2 text-sm" style={{ borderColor: SENAL_ESTADO.rojo }}>
           <span className="font-semibold">No se pudo publicar:</span> {pieza.error}
         </p>
       )}

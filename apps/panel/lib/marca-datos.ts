@@ -1,5 +1,6 @@
 // Ficha corta de cada marca para el selector y el color del panel.
 
+import { COLOR } from "@agencia/estilo";
 import { db } from "./db";
 import { ErrorApi } from "./errores";
 import { MARCAS, type Marca } from "./marcas";
@@ -26,7 +27,7 @@ export async function resumenMarcas(): Promise<ResumenMarca[]> {
     MARCAS.map((m) =>
       resumenMarca(m).catch((e) => {
         console.error(`No pude leer la marca ${m}:`, (e as Error).message);
-        return { slug: m, nombre: m, color: "#1B1B1B", activa: false };
+        return { slug: m, nombre: m, color: COLOR.negro, activa: false };
       }),
     ),
   );

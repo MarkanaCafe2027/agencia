@@ -1,3 +1,4 @@
+import { COLOR } from "@agencia/estilo";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import type { CSSProperties } from "react";
@@ -10,8 +11,8 @@ import { esMarca } from "@/lib/marcas";
 
 /** Color de títulos: el de la marca si se lee bien sobre blanco; si no, verde oscuro (Markana) o negro. */
 function colorTitulo(slug: string, color: string): string {
-  if (contraste(color, "#FFFFFF") >= 4.5) return color;
-  return slug === "markana" ? "#12916B" : "#1B1B1B";
+  if (contraste(color, COLOR.blanco) >= 4.5) return color;
+  return slug === "markana" ? COLOR.verdeOscuro : COLOR.negro;
 }
 
 export default async function LayoutMarca({ children, params }: LayoutProps<"/[marca]">) {

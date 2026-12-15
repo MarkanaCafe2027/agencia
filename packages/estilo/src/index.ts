@@ -140,3 +140,4 @@ export function unirHashtags(cuerpo: string, hashtags: string[]): string {
   const c = cuerpo.trim();
   return hashtags.length ? `${c}\n\n${hashtags.join(' ')}` : c;
 }
+export * from './marca.js';

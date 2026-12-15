@@ -6,6 +6,7 @@
 // Pensando: verde Markana con pulso y línea animada desde el Director. Sin nadie pensando, la escena
 // solo dibuja cuando algo cambia (frameloop "demand"). Si baja de 20 cuadros por segundo, quita sombras.
 
+import { COLOR } from "@agencia/estilo";
 import { Html, Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -72,11 +73,11 @@ function Agente({
       {/* Escritorio */}
       <mesh position={[0, 0.45, 0.55]} castShadow={conSombras} receiveShadow={conSombras}>
         <boxGeometry args={[1.3, 0.08, 0.6]} />
-        <meshStandardMaterial color="#FFFFFF" />
+        <meshStandardMaterial color={COLOR.blanco} />
       </mesh>
       <mesh position={[0, 0.22, 0.55]}>
         <boxGeometry args={[1.1, 0.44, 0.5]} />
-        <meshStandardMaterial color="#DDF5EC" />
+        <meshStandardMaterial color={COLOR.mentaClaro} />
       </mesh>
       {/* Personaje */}
       <group ref={cuerpo}>
@@ -92,7 +93,7 @@ function Agente({
       {elegido && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0.2]}>
           <ringGeometry args={[0.75, 0.85, 40]} />
-          <meshBasicMaterial color="#1B1B1B" />
+          <meshBasicMaterial color={COLOR.negro} />
         </mesh>
       )}
       <Html position={[0, 1.75, 0]} center zIndexRange={[10, 0]} portal={etiquetas as RefObject<HTMLElement>}>
@@ -128,7 +129,7 @@ function Encargo({ hasta }: { hasta: [number, number, number] }) {
         [0, 1, 0],
         [hasta[0], 1, hasta[2]],
       ]}
-      color="#34C29A"
+      color={COLOR.verdeMarkana}
       lineWidth={2.5}
       dashed
       dashSize={0.3}
@@ -176,7 +177,7 @@ export default function AgenciaMarketing({ agentes, estados, seleccionado, onEle
           <PerformanceMonitor ms={500} iterations={10} threshold={0.8} bounds={() => [20, 1000]} onDecline={() => setConSombras(false)} />
         )}
         <Encuadre />
-        <color attach="background" args={["#FFFFFF"]} />
+        <color attach="background" args={[COLOR.blanco]} />
         <ambientLight intensity={1.4} />
         <directionalLight
           position={[5, 10, 6]}
@@ -190,7 +191,7 @@ export default function AgenciaMarketing({ agentes, estados, seleccionado, onEle
         />
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow={conSombras}>
           <circleGeometry args={[6.5, 64]} />
-          <meshStandardMaterial color="#DDF5EC" />
+          <meshStandardMaterial color={COLOR.mentaClaro} />
         </mesh>
         {agentes.map((a) => (
           <Agente
