@@ -20,7 +20,7 @@ import { generarMediosDePiezas, type PiezaParaMedios } from '../../src/medios/pi
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { rehacerMontaje } from '../../src/montaje.ts';
 import { muestraDeVoz } from '../../src/muestra-voz.ts';
-import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -135,7 +135,7 @@ describe('montaje con voz y música simuladas (8.3 a 8.5, HU-23 CA2)', () => {
       }),
       ...[1, 2, 3, 4, 5].map((n) => pieza(n)),
     ];
-    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan(plan(piezas)) });
     const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
     // La 4.ª pieza del juego de prueba va solo texto (HU-07 CA2).
     expect(r).toMatchObject({ estado: 'ok', conMedios: 5 });

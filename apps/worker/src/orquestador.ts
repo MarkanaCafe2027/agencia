@@ -6,7 +6,7 @@
 
 import { extraerJson } from './json.js';
 import { llamarAgente } from './especialista.js';
-import { validarPlan, type FechaObligatoria, type Plan } from './piezas.js';
+import { validarEsqueleto, type Esqueleto, type FechaObligatoria } from './piezas.js';
 import type { Mensaje } from './ia.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 
@@ -19,7 +19,9 @@ export class ErrorPlan extends Error {
   }
 }
 
-export function protocoloEquipo(especialistas: ConfigAgente[]): string {
+const FINAL_PLAN = 'Cuando tengas el plan completo, responde con el JSON del plan (el de "Respuesta").';
+
+export function protocoloEquipo(especialistas: ConfigAgente[], final = FINAL_PLAN): string {
   return [
     '## Cómo llamas a tu equipo (protocolo del worker)',
     'Responde siempre con un solo objeto JSON, sin texto antes ni después.',
@@ -29,7 +31,7 @@ export function protocoloEquipo(especialistas: ConfigAgente[]): string {
     'Escribe tareas breves: resume solo el contexto que el especialista necesita; nunca copies completa la respuesta de otro especialista.',
     'Dentro de los textos del JSON, escapa las comillas dobles (\\") y los saltos de línea (\\n).',
     `Especialistas disponibles: ${especialistas.map((e) => e.clave).join(', ')}.`,
-    'Cuando tengas el plan completo, responde con el JSON del plan (el de "Respuesta").',
+    final,
   ].join('\n');
 }
 
@@ -47,14 +49,14 @@ export async function conversarDirector<T>(
   agentes: Map<string, ConfigAgente>,
   pedido: string,
   validar: (json: unknown) => Validacion<T>,
-  { permitidos, que = 'el plan' }: { permitidos?: string[]; que?: string } = {},
+  { permitidos, que = 'el plan', final }: { permitidos?: string[]; que?: string; final?: string } = {},
 ): Promise<T> {
   const director = agentes.get('director');
   if (!director) throw new ErrorPlan('El Director no está activo en agente_config.');
   const especialistas = [...agentes.values()].filter(
     (a) => a.rol === 'especialista' && (!permitidos || permitidos.includes(a.clave)),
   );
-  const conProtocolo: ConfigAgente = { ...director, skill: `${director.skill}\n\n${protocoloEquipo(especialistas)}` };
+  const conProtocolo: ConfigAgente = { ...director, skill: `${director.skill}\n\n${protocoloEquipo(especialistas, final)}` };
 
   const mensajes: Mensaje[] = [{ rol: 'user', contenido: pedido }];
   let invalidos = 0;
@@ -105,17 +107,31 @@ export async function conversarDirector<T>(
   throw new ErrorPlan(`El Director no entregó ${que} en ${MAX_TURNOS_DIRECTOR} turnos.`);
 }
 
-/** Corre al Director hasta que entregue un plan válido. Lanza ErrorPlan si no lo logra. */
+/** J1 (D161): en el plan semanal el Director solo habla con el Investigador y el Estratega. */
+export const EQUIPO_ESQUELETO = ['investigador', 'estratega'];
+
+/**
+ * Etapa 1 del plan semanal (J1, D161): el Director, con el Investigador y el Estratega, entrega el
+ * esqueleto del plan. Lanza ErrorPlan si no lo logra.
+ */
 export async function correrDirector(
   deps: Dependencias,
   ejecucionId: string,
   agentes: Map<string, ConfigAgente>,
   pedido: string,
   hoy: string,
-  fechas: FechaObligatoria[] = [],
-): Promise<Plan> {
-  return conversarDirector<Plan>(deps, ejecucionId, agentes, pedido, (json) => {
-    const r = validarPlan(json, hoy, { fechas });
-    return r.ok ? { ok: true, valor: r.plan } : r;
-  });
+  { fechas = [], video = true }: { fechas?: FechaObligatoria[]; video?: boolean } = {},
+): Promise<Esqueleto> {
+  return conversarDirector<Esqueleto>(
+    deps, ejecucionId, agentes, pedido,
+    (json) => {
+      const r = validarEsqueleto(json, hoy, { fechas, video });
+      return r.ok ? { ok: true, valor: r.esqueleto } : r;
+    },
+    {
+      permitidos: EQUIPO_ESQUELETO,
+      que: 'el esqueleto',
+      final: 'Cuando tengas el esqueleto, responde con su JSON (el de «Respuesta del plan semanal: el esqueleto»). Los textos, el arte, el guion, el audio y el montaje los pide el worker después, pieza por pieza.',
+    },
+  );
 }

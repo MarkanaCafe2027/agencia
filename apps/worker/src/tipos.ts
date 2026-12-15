@@ -17,6 +17,8 @@ export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar',
 export const VARIABLES_TAREA = [
   'BRIEF', 'FEEDBACK_ID', 'FEEDBACK', 'MODO', 'EJECUCION_ID',
   'REFERENCIA_ID', 'PROGRAMADA_PARA', 'RED', 'PIEZA_ID', 'PARTE', 'CLAVE',
+  // Cloud Run la pone en cada intento (0 el primero); con 1 o más, el plan reanuda (J1, D161).
+  'CLOUD_RUN_TASK_ATTEMPT',
 ] as const;
 
 export interface ModeloIA {

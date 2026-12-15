@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { almacenEnMemoria, type Almacen } from '../../src/almacen.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { ALERTA_FALLO, rehacer } from '../../src/rehacer.ts';
-import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, llamar, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, llamar, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -40,7 +40,7 @@ async function conLogo(almacen: Almacen) {
 /** Arma un plan con medios simulados y devuelve el almacén. */
 async function conPlan(piezas = [0, 1, 2, 3, 4, 5].map((n) => pieza(n))) {
   const almacen = await conLogo(almacenEnMemoria());
-  const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+  const ia = new IAGrabada({ ...equipoPlan(plan(piezas)) });
   const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
   expect(r.estado).toBe('ok');
   return almacen;

@@ -40,6 +40,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | 0ce16a1 |
 | H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | dacf286 |
 | I1 | Consultora preparada pero apagada (Paso 14, HU-34, D150): `infra/20_consultora.sh`, `infra/21_aislamiento.sh`, `MARCAS_ACTIVAS`, Ajustes › Marca y Redes | Hecho el 2026-12-15. `docker compose build panel worker-markana`; en la nube, `20_consultora.sh`, `11_panel.sh` (para `MARCAS_ACTIVAS`) y `21_aislamiento.sh` | debabbd |
+| J1 | Plan por piezas (D161): el Director entrega el esqueleto, el worker pide a cada especialista su parte pieza por pieza, el Director revisa cada pieza y el plan reanuda si Cloud Run lo reintenta | Hecho el 2026-12-15. Local: `npm run db:reset:local` (nuevo `018_plan_por_piezas.sql`) y `npm run skills:cargar`. Nube: `bash infra/08_db_scripts.sh` (aplica 018 y carga los skills) apenas termine el despliegue | (este commit) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -852,3 +853,44 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Riesgo:** no está confirmado que `kimi-k3.1-pro` acepte 32.000 tokens de salida en el plan Go. Si no, responderá 400 y se verá en el Registro.
   - **Pruebas:** en `worker.test.ts`, el tiempo que crece con los tokens; en `c2c.test.ts`, el nuevo tope de 32.000; en `test/infra.test.ts`, los 90 minutos.
   - **Plan caído a los 100 minutos, no a los 45 (ajuste de D160).** El worker (`MINUTOS_EJECUCION_CAIDA` en `plan-semanal.ts`) y el panel (`MINUTOS_CAIDA` en `lib/ejecuciones.ts`) daban por caído un plan con más de 45 minutos en curso, pensado para trabajos de 30. Con trabajos de 60 (D159) y 90 minutos, un plan sano dejaba de verse «generando» en la Semana y otro «Generar plan» (o el del lunes) lo marcaba con error y corrían dos a la vez. Ahora son 100 minutos en los dos.
+- **D161. El plan se arma pieza por pieza (J1, el arreglo de fondo de D160).** El Director ya no reescribe el plan entero en un solo JSON. Decide qué se publica y el worker arma cada pieza con los especialistas. Plan en `docs/plan_j1_j2.md`.
+  - **Etapa 1, el esqueleto (`orquestador.ts`, `correrDirector`).** El Director conversa solo con el Investigador y el Estratega (`EQUIPO_ESQUELETO`). Entrega por pieza la ficha (fecha, hora, combinación, red, formato, redes extra sin texto, motivo, contexto, objetivo, idea, modo de fuente y referencias) y un `encargo` de una o dos frases.
+    - `validarEsqueleto` (en `piezas.ts`) revisa lo mismo que el plan de antes: de 5 a 10 piezas, dentro de los 7 días, al menos 3 combinaciones y las fechas de relevancia 5.
+    - **Cambio de comportamiento:** con el video apagado, un esqueleto con video vuelve al Director para que lo corrija. Antes, el worker descartaba esas piezas en silencio.
+    - Si el Director manda textos o partes igual, se ignoran.
+    - El esqueleto queda en `ejecuciones.esqueleto`.
+  - **Etapa 2, cada pieza (nuevo `plan-por-piezas.ts`).** Según la combinación, el worker llama en orden a:
+    - el Copywriter, siempre; en `solo_video` escribe un caption de una línea, y también escribe el texto de cada red extra en `redes_extra`, campo nuevo en su skill;
+    - el Director de arte, en imagen y carrusel;
+    - en video, el Productor de video, el Director de arte, el Productor de audio y el Editor de video.
+
+    Con `foto_tal_cual` solo trabaja el Copywriter. Cada uno recibe la ficha, el encargo y lo que ya entregaron los anteriores para esa pieza. Su JSON se valida con su esquema:
+    - Copywriter: texto de 1 a 2200 caracteres.
+    - Director de arte: al menos un prompt; un carrusel lleva de 3 a 10.
+    - Productor de video: al menos una escena y, si dice la duración, de 10 a 15 segundos.
+    - Productor de audio y Editor de video: un objeto.
+
+    Si no valida, se le pide una corrección en la misma conversación. Si tampoco sirve, o el agente no responde ni con el respaldo, la pieza se descarta con el motivo.
+  - **Etapa 3, la revisión.** El Director revisa cada pieza armada con su lista (las reglas de marca de siempre). Responde `{"ok": true}` o `{"cambios": [{"agente", "instruccion"}], "alerta"}`.
+    - Hay una sola ronda: cada especialista nombrado rehace su parte con la instrucción y su entrega anterior, y el Director revisa otra vez.
+    - Si sigue sin aprobar, o la revisión falla, la pieza se guarda con la alerta.
+    - El skill del Director cambia: «Cómo trabajas» en 3 etapas, «Revisión de cada pieza», «Respuesta del plan semanal: el esqueleto» y, aparte, «Respuesta del modo rehacer» con la pieza completa, que rehacer y comentar el plan siguen usando.
+  - **Antes de los especialistas.** Si a la ficha le falta motivo, contexto o la foto de `foto_tal_cual`, vuelve una vez al Estratega (`corregirFicha`, en lugar de `corregirPieza`). Lo que pide la combinación (prompts, escenas) ya lo revisan los esquemas de la etapa 2.
+  - **Guardado pieza por pieza.** Cada pieza pasa por `corregirEstilo` y se guarda en borrador con su `orden_plan`, sin una transacción final. Enseguida genera sus medios (`prepararMedios`, nuevo en `medios/piezas.ts`).
+    - Los avisos de medios se juntan al final en uno solo (`avisarMedios`).
+    - La alerta de la revisión se suma a la de los medios, sin pisarla.
+    - Un error en una pieza la descarta y el plan sigue. Con 0 piezas, la ejecución queda en error.
+  - **Reanudar.** Cloud Run pone `CLOUD_RUN_TASK_ATTEMPT` en cada intento (nueva en `VARIABLES_TAREA`). Con 1 o más, el worker retoma el plan en curso.
+    - Si la ejecución ya tiene esqueleto, no vuelve a llamar al Analista ni al Director de la etapa 1 y salta las piezas que ya tienen su `orden_plan`. Lo mismo pasa con `EJECUCION_ID` cuando el panel relanza.
+    - El índice único `(ejecucion_id, orden_plan)` evita duplicados.
+    - Sin reintento, un plan en curso sigue bloqueando otro (HU-04 CA4).
+  - **Tokens.** Ninguna llamada de las etapas 2 y 3 pide más de 8.000 tokens (`TOPE_TOKENS_PIEZA`), aunque el agente tenga más en Ajustes › Agentes.
+    - **Se aparta del plan:** el esqueleto del Director usa el límite configurado, porque los modelos que razonan gastan tokens de salida pensando. Un esqueleto de 10 piezas pesa unos 3.000; se puede bajar al Director a 12.000.
+  - **Tiempo.** Los trabajos `plan` y `rehacer` quedan en 90 minutos, sin volver a 60 como sugería el plan. Ahora hay más llamadas cortas (unas 22 para 6 piezas de imagen y más con video) y los medios se generan dentro del mismo trabajo. Se revisará con el Registro del primer plan real.
+  - **Base:** `018_plan_por_piezas.sql` (corre en las dos bases) agrega `ejecuciones.esqueleto jsonb` y `piezas.orden_plan` (de 1 a 10, con su índice único). Los permisos de tabla de 004 cubren las columnas nuevas.
+  - **Pruebas:**
+    - Unidad, en `plan-por-piezas.test.ts`: `validarEsqueleto`, `fallosDeFicha`, el orden de especialistas por combinación, el esquema de cada especialista, la revisión, `armar` y el tope de tokens.
+    - Con base, en `plan-semanal.test.ts`: el esqueleto guardado sin textos, el orden de un video con lo que recibe cada uno, la pieza cuyo especialista no responde, todas fallidas, los cambios aprobados o con alerta, el reintento sin duplicar ni volver a pagar, `EJECUCION_ID` con esqueleto, el tope de 8.000 y el video apagado.
+    - En `test/ayuda.ts`, `equipoPlan(plan)` graba al equipo: el Director entrega el esqueleto y aprueba, y cada especialista devuelve la parte de la pieza que le piden («Pieza N de M»).
+    - Las pruebas que contaban llamadas o correcciones se ajustaron al nuevo flujo; ninguna se borró. Sigue pendiente J1b (`rehacer` y comentar el plan con el mismo esquema).
+  - **En la nube:** el despliegue automático cambia la imagen del worker. Hay que correr `bash infra/08_db_scripts.sh` apenas termine, para aplicar `018` y cargar los skills nuevos del Director y el Copywriter. Sin `018`, el plan falla al guardar el esqueleto.

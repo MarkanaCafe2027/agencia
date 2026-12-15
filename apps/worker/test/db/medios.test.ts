@@ -12,7 +12,7 @@ import { generarMediosDePiezas, type PiezaParaMedios } from '../../src/medios/pi
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { clipConAcercamiento } from '../../src/medios/ffmpeg.ts';
 import { leerGrabacion, reproducir } from '../grabadora.ts';
-import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, REVISION_OK, copywriterQueCorrige, correccionesDeEstilo, equipoPlan, esqueleto, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -132,7 +132,7 @@ describe('005_medios.sql', () => {
 describe('plan con medios simulados (8.1)', () => {
   it('cada pieza texto_imagen sale con su imagen SIMULADO en el bucket, costo cero y etiqueta de IA; el carrusel con 3 y solo texto sin nada', async () => {
     const almacen = almacenEnMemoria('markana-local');
-    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan() });
     const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
     // 4 con imagen, 1 carrusel y 1 solo texto (HU-07 CA2: el plan mezcla 3 combinaciones).
     expect(r).toMatchObject({ estado: 'ok', piezas: 6, conMedios: 5 });
@@ -164,7 +164,7 @@ describe('plan con medios simulados (8.1)', () => {
       pieza(5),
       pieza(4),
     ];
-    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan(plan(piezas)) });
     const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
     expect(r).toMatchObject({ estado: 'ok', conMedios: 3 });
 
@@ -184,7 +184,7 @@ describe('plan con medios simulados (8.1)', () => {
   }, 60_000);
 
   it('en modo real con el interruptor apagado no genera nada ni deja alerta', async () => {
-    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan() });
     const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
     expect(r).toMatchObject({ estado: 'ok', conMedios: 0 });
     expect(await filas(`select count(*)::int as n from medios_generados`)).toEqual([{ n: 0 }]);
@@ -359,14 +359,15 @@ describe('HU-29 CA3 y HU-30 CA2: el plan sigue lo que dice Ajustes', () => {
     });
 
   it('con el video apagado, el Director lo sabe y ninguna pieza de video entra al plan', async () => {
-    const piezas = [videoPieza(0), pieza(1), videoPieza(2), pieza(3), pieza(4), pieza(5)];
-    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    // J1 (D161): un esqueleto con video vuelve al Director, que lo corrige.
+    const conVideo = plan([videoPieza(0), pieza(1), videoPieza(2), pieza(3), pieza(4), pieza(5)]);
+    const sinVideo = plan([pieza(0), pieza(1), pieza(2), pieza(3), pieza(4), pieza(5)]);
+    const ia = new IAGrabada({ ...equipoPlan(sinVideo), director: [esqueleto(conVideo), esqueleto(sinVideo), REVISION_OK] });
     const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
-    expect(r).toMatchObject({ estado: 'ok', piezas: 4 });
-    expect(r.estado === 'ok' && r.descartadas).toEqual([
-      '«Video 0»: el video está apagado en Ajustes › Medios',
-      '«Video 2»: el video está apagado en Ajustes › Medios',
-    ]);
+    expect(r).toMatchObject({ estado: 'ok', piezas: 6, descartadas: [] });
+    expect(ia.llamadasDe('director')[1].mensajes.at(-1)!.contenido).toContain(
+      'el video está apagado en Ajustes › Medios: piezas.0 (texto_video), piezas.2 (texto_video)',
+    );
     expect(await filas(`select count(*)::int as n from piezas where formato = 'reel'`)).toEqual([{ n: 0 }]);
     const director = JSON.stringify(ia.llamadasDe('director')[0]);
     expect(director).toContain('video: apagado (no propongas texto_video ni solo_video)');
@@ -376,7 +377,7 @@ describe('HU-29 CA3 y HU-30 CA2: el plan sigue lo que dice Ajustes', () => {
   it('con el video encendido (o en modo simulado) las piezas de video sí entran', async () => {
     await admin.query(`update medios_config set habilitado = true where tipo = 'video'`);
     const piezas = [videoPieza(0), pieza(1), pieza(2), pieza(3), pieza(4)];
-    const ia = new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan(plan(piezas)) });
     const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real', generadores: { vertex_veo: generadorFalso(0) } } });
     expect(r).toMatchObject({ estado: 'ok', piezas: 5 });
     expect(JSON.stringify(ia.llamadasDe('director')[0])).toContain('video: encendido');
@@ -385,15 +386,12 @@ describe('HU-29 CA3 y HU-30 CA2: el plan sigue lo que dice Ajustes', () => {
   it('HU-30 CA2: una frase prohibida nueva llega al Director y el revisor la detecta', async () => {
     await admin.query(`insert into reglas_estilo (tipo, valor) values ('frase_prohibida', 'cafecito rico')`);
     const piezas = [pieza(0, { texto: 'Un cafecito rico para tu evento. Reserva tu fecha.', idea: 'con la frase' }), pieza(1), pieza(2), pieza(3), pieza(4), pieza(5)];
-    const ia = new IAGrabada({
-      director: directorNormal(plan(piezas)),
-      ...RESPUESTAS_EQUIPO,
-      copywriter: [RESPUESTAS_EQUIPO.copywriter[0], JSON.stringify({ texto: 'Otro cafecito rico.', hashtags: [] })],
-    });
+    const equipo = equipoPlan(plan(piezas));
+    const ia = new IAGrabada({ ...equipo, copywriter: copywriterQueCorrige(equipo, () => JSON.stringify({ texto: 'Otro cafecito rico.', hashtags: [] })) });
     const r = await planSemanal({ ...deps(worker, ia), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
     expect(JSON.stringify(ia.llamadasDe('director')[0])).toContain('«cafecito rico»');
     expect(r).toMatchObject({ estado: 'ok', piezas: 5 });
     expect(r.estado === 'ok' && r.descartadas[0]).toMatch(/con la frase.*cafecito rico/);
-    expect(JSON.stringify(ia.llamadasDe('copywriter')[1])).toContain('cafecito rico');
+    expect(JSON.stringify(correccionesDeEstilo(ia)[0])).toContain('cafecito rico');
   });
 });

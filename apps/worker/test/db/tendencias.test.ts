@@ -7,7 +7,7 @@ import type { PedidoIA } from '../../src/ia.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { recogerTendencias } from '../../src/tendencias/index.ts';
 import type { EntornoFuentes } from '../../src/tendencias/tipos.ts';
-import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 import { RSS_GOOGLE } from '../tendencias-fuentes.ts';
 
 const worker = poolWorker();
@@ -147,7 +147,7 @@ describe('tendencias (HU-18)', () => {
     expect(await filas(`select usar, ajustada from tendencias where tema = 'Teletón 2026'`)).toEqual([{ usar: false, ajustada: true }]);
     expect(await filas(`select count(*)::int as n from tendencias`)).toEqual([{ n: 6 }]);
 
-    const plan = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const plan = new IAGrabada({ ...equipoPlan() });
     expect((await planSemanal(deps(worker, plan))).estado).toBe('ok');
     const sistema = plan.llamadasDe('director')[0].sistema;
     expect(sistema).toContain('#navidadperu');

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cargarValores } from '../../src/config.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
-import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, copywriterQueCorrige, correccionesDeEstilo, equipoPlan, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -82,7 +82,7 @@ describe('HU-17 · fechas clave', () => {
     await prepararBase(admin);
     const piezas = [0, 1, 2, 3, 4, 5].map((n) => pieza(n));
     piezas[2] = pieza(2, { contexto: { tipo: 'fecha', referencia: 'Día del chocolate caliente', distritos: [] } });
-    const ok = await planSemanal(deps(worker, new IAGrabada({ director: directorNormal(plan(piezas)), ...RESPUESTAS_EQUIPO })));
+    const ok = await planSemanal(deps(worker, new IAGrabada({ ...equipoPlan(plan(piezas)) })));
     expect(ok).toMatchObject({ estado: 'ok', piezas: 6 });
   });
 });
@@ -104,13 +104,14 @@ describe('HU-19 · temas vetados', () => {
   it('CA2: un texto que menciona a un candidato vuelve al Copywriter', async () => {
     const piezas = [0, 1, 2, 3, 4, 5].map((n) => pieza(n));
     piezas[1] = pieza(1, { texto: 'Café para ver al candidato en el debate. Reserva tu fecha.', idea: 'con candidato' });
+    const equipo = equipoPlan(plan(piezas));
     const ia = new IAGrabada({
-      director: directorNormal(plan(piezas)),
-      ...RESPUESTAS_EQUIPO,
-      copywriter: [RESPUESTAS_EQUIPO.copywriter[0], JSON.stringify({ texto: 'Café para tu reunión de fin de año. Reserva tu fecha.', hashtags: [] })],
+      ...equipo,
+      copywriter: copywriterQueCorrige(equipo, () => JSON.stringify({ texto: 'Café para tu reunión de fin de año. Reserva tu fecha.', hashtags: [] })),
     });
     expect(await planSemanal(deps(worker, ia))).toMatchObject({ estado: 'ok', piezas: 6 });
-    expect(ia.llamadasDe('copywriter')[1].mensajes[0].contenido).toContain('Toca un tema vetado (política y elecciones): "candidato".');
+    expect(correccionesDeEstilo(ia)).toHaveLength(1);
+    expect(correccionesDeEstilo(ia)[0].mensajes[0].contenido).toContain('Toca un tema vetado (política y elecciones): "candidato".');
     const { rows } = await admin.query(`select texto from piezas where idea = 'con candidato'`);
     expect(rows[0].texto).toContain('Café para tu reunión de fin de año.');
   });

@@ -4,6 +4,8 @@ Dos bloques nuevos, pedidos el 15 de diciembre después de las fallas del plan e
 
 ## J1 · Plan por piezas (el arreglo de fondo de D160)
 
+**Estado: hecho el 15 de diciembre (D161).** Las diferencias con lo planeado están en D161: el esqueleto del Director conserva su límite de tokens, los trabajos siguen en 90 minutos y, con el video apagado, el esqueleto vuelve al Director. Falta J1b.
+
 **El problema.** Hoy el Director conversa con su equipo y al final reescribe todo el plan en un solo JSON: de 5 a 10 piezas, cada una con texto, `arte`, `guion`, `audio` y `montaje`. Esa respuesta pasa de 16.000 tokens, se corta y tarda más de 38 minutos. Si falla, Cloud Run repite el plan desde cero. D159 y D160 subieron los límites como parche.
 
 **La solución.** El Director decide *qué* se publica y el worker arma *cómo*, pieza por pieza. Ninguna respuesta pasa de unos pocos miles de tokens.

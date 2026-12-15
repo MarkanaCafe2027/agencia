@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { planSemanal, redesPorDefecto, redesSugeridas } from '../../src/plan-semanal.ts';
-import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -89,7 +89,7 @@ describe('E3c · el plan usa solo las redes elegidas', () => {
     const { rows } = await admin.query(
       `insert into ejecuciones (tipo, estado, redes) values ('plan_semanal', 'en_curso', '{instagram}') returning id`,
     );
-    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan() });
     const r = await planSemanal(deps(worker, ia, { EJECUCION_ID: rows[0].id }));
     expect(r).toMatchObject({ estado: 'ok', piezas: 3 });
     if (r.estado !== 'ok') return;
@@ -109,7 +109,7 @@ describe('E3c · el plan usa solo las redes elegidas', () => {
 
   it('el plan automático (sin EJECUCION_ID) guarda las redes sugeridas en la ejecución', async () => {
     await publicada('linkedin', 5);
-    const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan() });
     const r = await planSemanal(deps(worker, ia));
     expect(r.estado).toBe('ok');
     const { rows } = await admin.query(`select redes from ejecuciones`);
@@ -118,7 +118,7 @@ describe('E3c · el plan usa solo las redes elegidas', () => {
 
   it('una ejecución del panel sin redes usa las sugeridas y las guarda', async () => {
     const { rows } = await admin.query(`insert into ejecuciones (tipo, estado) values ('plan_semanal', 'en_curso') returning id`);
-    const r = await planSemanal(deps(worker, new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO }), { EJECUCION_ID: rows[0].id }));
+    const r = await planSemanal(deps(worker, new IAGrabada({ ...equipoPlan() }), { EJECUCION_ID: rows[0].id }));
     expect(r.estado).toBe('ok');
     expect((await admin.query(`select redes from ejecuciones`)).rows[0].redes).toEqual(['instagram', 'facebook', 'linkedin']);
   });

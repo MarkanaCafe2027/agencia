@@ -1,5 +1,8 @@
 // HU-04: TAREA=plan_semanal. Crea la ejecución, corre al Analista y al Director con su
 // equipo, revisa el estilo de cada texto y guarda las piezas en borrador.
+// J1 (D161), en 3 etapas: (1) el Director entrega el esqueleto con el Investigador y el Estratega;
+// (2) el worker arma cada pieza con sus especialistas y (3) el Director la revisa. Cada pieza se
+// guarda y genera sus medios apenas está lista. Si Cloud Run reintenta, el plan reanuda.
 
 import { correrAnalista, proponerPreferencias } from './analista.js';
 import { avisar } from './avisos.js';
@@ -8,8 +11,12 @@ import { llamarAgente } from './especialista.js';
 import { extraerJson } from './json.js';
 import { ErrorPlan, correrDirector } from './orquestador.js';
 import { COMBINACIONES_VIDEO, mediosEncendidos, opcionesMediosDesdeEntorno } from './medios/index.js';
-import { generarMediosDePiezas, soloUuids } from './medios/piezas.js';
-import { esquemaCopy, esquemaPieza, fallosDeEstilo, fallosDePieza, type FechaObligatoria, type Pieza } from './piezas.js';
+import { avisarMedios, prepararMedios, soloUuids, type ResultadoMedios } from './medios/piezas.js';
+import { armarPieza } from './plan-por-piezas.js';
+import {
+  esquemaCopy, esquemaEsqueleto, esquemaFicha, fallosDeEstilo, fallosDeFicha,
+  type Esqueleto, type FechaObligatoria, type Ficha, type Pieza,
+} from './piezas.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 import type { ReglasEstilo } from '@agencia/estilo';
 
@@ -76,10 +83,15 @@ async function iniciarEjecucion(deps: Dependencias): Promise<{ id: string; redes
         return { id: propia, redes, sugerencia };
       }
     }
-    const { rowCount } = await cliente.query(
-      `select 1 from ejecuciones where tipo = 'plan_semanal' and estado = 'en_curso'`,
+    const { rows: enCurso } = await cliente.query(
+      `select id, redes from ejecuciones where tipo = 'plan_semanal' and estado = 'en_curso' order by iniciada_en desc limit 1`,
     );
-    if (rowCount) {
+    // J1: un reintento de Cloud Run (intento 1 o más) retoma el plan que dejó a medias el intento anterior.
+    if (enCurso.length && Number(deps.variables.CLOUD_RUN_TASK_ATTEMPT) > 0) {
+      await cliente.query('commit');
+      return { id: enCurso[0].id, redes: enCurso[0].redes?.length ? enCurso[0].redes : redesPorDefecto(sugerencia), sugerencia };
+    }
+    if (enCurso.length) {
       await cliente.query('rollback');
       return null;
     }
@@ -100,29 +112,30 @@ async function iniciarEjecucion(deps: Dependencias): Promise<{ id: string; redes
 }
 
 /**
- * HU-07: una pieza a la que le falta algo (motivo, contexto o lo que pide su combinación) vuelve
- * una vez al Estratega con los problemas. Devuelve la pieza corregida, o los fallos si no se pudo.
+ * HU-07: una ficha del esqueleto a la que le falta algo (motivo, contexto o la foto tal cual) vuelve
+ * una vez al Estratega con los problemas. Devuelve la ficha corregida, o los fallos si no se pudo.
  */
-export async function corregirPieza(
+export async function corregirFicha(
   deps: Dependencias,
   ejecucionId: string,
   estratega: ConfigAgente | undefined,
-  pieza: Pieza,
-): Promise<{ pieza: Pieza } | { fallos: string[] }> {
-  const fallos = fallosDePieza(pieza);
-  if (!fallos.length) return { pieza };
+  ficha: Ficha,
+): Promise<{ ficha: Ficha } | { fallos: string[] }> {
+  const fallos = fallosDeFicha(ficha);
+  if (!fallos.length) return { ficha };
   if (!estratega) return { fallos };
   const tarea = [
-    'Esta pieza no se puede guardar así. Corrígela y devuelve solo la pieza completa en JSON, con los mismos campos.',
+    'Esta pieza no se puede armar así. Corrígela y devuelve solo la pieza completa en JSON, con los mismos campos.',
     `Problemas: ${fallos.join(' ')}`,
-    `Pieza: ${JSON.stringify(pieza)}`,
+    `Pieza: ${JSON.stringify(ficha)}`,
   ].join('\n');
   try {
     const json = extraerJson(await llamarAgente(deps, ejecucionId, estratega, [{ rol: 'user', contenido: tarea }])) as any;
-    const r = esquemaPieza.safeParse(json && typeof json === 'object' && 'pieza' in json ? json.pieza : json);
+    const r = esquemaFicha.safeParse(json && typeof json === 'object' && 'pieza' in json ? json.pieza : json);
     if (r.success) {
-      const quedan = fallosDePieza(r.data);
-      return quedan.length ? { fallos: quedan } : { pieza: r.data };
+      const corregida = { ...r.data, encargo: r.data.encargo || ficha.encargo };
+      const quedan = fallosDeFicha(corregida);
+      return quedan.length ? { fallos: quedan } : { ficha: corregida };
     }
   } catch {
     // Cuenta como el intento.
@@ -178,50 +191,76 @@ export function textoFinal(p: Pick<Pieza, 'texto' | 'hashtags'>): string {
 
 const vacio = (o: Record<string, unknown>) => Object.keys(o).length === 0;
 
-async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pieza[], cuentas: Map<string, string>) {
-  const cliente = await deps.db.connect();
-  const ids: string[] = [];
-  try {
-    await cliente.query('begin');
-    for (const p of piezas) {
-      const guion = vacio(p.guion) && vacio(p.audio) && vacio(p.montaje) ? null : { guion: p.guion, audio: p.audio, montaje: p.montaje };
-      const { rows } = await cliente.query(
-        `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, prompt_imagen, guion_video,
-                             estado, programada_para, modo_fuente, referencias,
-                             combinacion, redes_extra, motivo, contexto, objetivo)
-         values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11,
-                 $12, $13, $14, $15, $16)
-         returning id`,
-        [
-          ejecucionId,
-          cuentas.get(p.red),
-          p.formato,
-          p.idea,
-          textoFinal(p),
-          vacio(p.arte) ? null : JSON.stringify(p.arte),
-          guion ? JSON.stringify(guion) : null,
-          p.fecha,
-          p.hora,
-          p.modo_fuente,
-          soloUuids(p.referencias),
-          p.combinacion,
-          JSON.stringify(p.redes_extra),
-          p.motivo.trim(),
-          p.contexto ? JSON.stringify(p.contexto) : null,
-          p.objetivo,
-        ],
-      );
-      ids.push(rows[0].id);
-    }
-    await cliente.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
-    await cliente.query('commit');
-    return ids;
-  } catch (e) {
-    await cliente.query('rollback').catch(() => {});
-    throw e;
-  } finally {
-    cliente.release();
-  }
+/** Guarda una pieza en borrador con su número en el esqueleto. null si ese número ya estaba guardado. */
+async function guardarPieza(deps: Dependencias, ejecucionId: string, p: Pieza, cuentaId: string, orden: number): Promise<string | null> {
+  const guion = vacio(p.guion) && vacio(p.audio) && vacio(p.montaje) ? null : { guion: p.guion, audio: p.audio, montaje: p.montaje };
+  const { rows } = await deps.db.query(
+    `insert into piezas (ejecucion_id, cuenta_social_id, formato, idea, texto, prompt_imagen, guion_video,
+                         estado, programada_para, modo_fuente, referencias,
+                         combinacion, redes_extra, motivo, contexto, objetivo, orden_plan, alerta)
+     values ($1, $2, $3, $4, $5, $6, $7, 'borrador', ($8 || ' ' || $9)::timestamp at time zone 'America/Lima', $10, $11,
+             $12, $13, $14, $15, $16, $17, $18)
+     on conflict (ejecucion_id, orden_plan) where orden_plan is not null do nothing
+     returning id`,
+    [
+      ejecucionId,
+      cuentaId,
+      p.formato,
+      p.idea,
+      textoFinal(p),
+      vacio(p.arte) ? null : JSON.stringify(p.arte),
+      guion ? JSON.stringify(guion) : null,
+      p.fecha,
+      p.hora,
+      p.modo_fuente,
+      soloUuids(p.referencias),
+      p.combinacion,
+      JSON.stringify(p.redes_extra),
+      p.motivo.trim(),
+      p.contexto ? JSON.stringify(p.contexto) : null,
+      p.objetivo,
+      orden,
+      p.alerta ?? null,
+    ],
+  );
+  return rows[0]?.id ?? null;
+}
+
+/** Etapa 1: el esqueleto guardado (si el plan reanuda) o uno nuevo del Director, que queda guardado. */
+async function esqueletoDelPlan(
+  deps: Dependencias,
+  ejecucionId: string,
+  redes: string[],
+  sugerencia: RedSugerida[],
+  video: boolean,
+): Promise<{ esqueleto: Esqueleto; reanuda: boolean }> {
+  const { rows } = await deps.db.query(`select esqueleto from ejecuciones where id = $1`, [ejecucionId]);
+  const guardado = esquemaEsqueleto.safeParse(rows[0]?.esqueleto);
+  if (rows[0]?.esqueleto && guardado.success) return { esqueleto: guardado.data, reanuda: true };
+
+  const analista = (await cargarAgentes(deps.db, (await cargarValores(deps, redes)).valores)).get('analista');
+  await correrAnalista(deps, ejecucionId, analista);
+  // HU-15: con los comentarios de 4 semanas propone preferencias (quedan apagadas hasta que las actives).
+  await proponerPreferencias(deps, ejecucionId, analista);
+  // El reporte del Analista recién hecho entra a {{reporte_analista}}.
+  const recargado = await cargarValores(deps, redes);
+  const agentes = await cargarAgentes(deps.db, recargado.valores);
+
+  const hoy = fechaLima(deps.ahora());
+  const obligatorias = await fechasObligatorias(deps, hoy);
+  const pedido =
+    `Arma el esqueleto del plan de publicaciones de ${recargado.valores.semana}. ` +
+    `Entre 5 y 10 piezas, con fechas de ${hoy} en adelante y como máximo 7 días después. ` +
+    `Esta semana solo para estas redes: ${textoRedes(redes, sugerencia)}.` +
+    (obligatorias.length
+      ? ` Estas fechas de relevancia 5 necesitan al menos una pieza con la fecha en su contexto: ${obligatorias
+          .map((f) => `${f.nombre} (${f.fecha})`)
+          .join(', ')}.`
+      : '') +
+    ' No escribas textos, prompts ni guiones: cada pieza lleva un "encargo" y el worker se lo pide a los especialistas.';
+  const esqueleto = await correrDirector(deps, ejecucionId, agentes, pedido, hoy, { fechas: obligatorias, video });
+  await deps.db.query(`update ejecuciones set esqueleto = $2 where id = $1`, [ejecucionId, JSON.stringify(esqueleto)]);
+  return { esqueleto, reanuda: false };
 }
 
 export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
@@ -244,83 +283,100 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     const cuentas = new Map<string, string>(cuentasFilas.filter((c) => redes.includes(c.red)).map((c) => [c.red, c.id]));
     if (!cuentas.size) throw new ErrorPlan(`Ninguna de las redes elegidas (${redes.join(', ')}) tiene cuenta activa.`);
 
-    const { valores, reglas } = await cargarValores(deps, redes);
+    const { valores } = await cargarValores(deps, redes);
     nombreMarca = valores.marca;
-    let agentes = await cargarAgentes(deps.db, valores);
-
-    await correrAnalista(deps, ejecucionId, agentes.get('analista'));
-    // HU-15: con los comentarios de 4 semanas propone preferencias (quedan apagadas hasta que las actives).
-    await proponerPreferencias(deps, ejecucionId, agentes.get('analista'));
-    // El reporte del Analista recién hecho entra a {{reporte_analista}}.
-    const recargado = await cargarValores(deps, redes);
-    agentes = await cargarAgentes(deps.db, recargado.valores);
-
-    const hoy = fechaLima(deps.ahora());
-    const obligatorias = await fechasObligatorias(deps, hoy);
-    const pedido =
-      `Arma el plan de publicaciones de ${recargado.valores.semana}. ` +
-      `Entre 5 y 10 piezas, con fechas de ${hoy} en adelante y como máximo 7 días después. ` +
-      `Esta semana solo para estas redes: ${textoRedes(redes, sugerencia)}.` +
-      (obligatorias.length
-        ? ` Estas fechas de relevancia 5 necesitan al menos una pieza con la fecha en su contexto: ${obligatorias
-            .map((f) => `${f.nombre} (${f.fecha})`)
-            .join(', ')}.`
-        : '');
-    const plan = await correrDirector(deps, ejecucionId, agentes, pedido, hoy, obligatorias);
-
-    const listas: Pieza[] = [];
-    const descartadas: string[] = [];
     const encendidos = await mediosEncendidos(deps, deps.medios ?? opcionesMediosDesdeEntorno());
-    for (const pieza of plan.piezas) {
-      if (!cuentas.has(pieza.red)) {
-        descartadas.push(
-          cuentasFilas.some((c) => c.red === pieza.red)
-            ? `«${pieza.idea}»: la red ${pieza.red} no está entre las elegidas para este plan`
-            : `«${pieza.idea}»: la red ${pieza.red} no tiene cuenta activa`,
-        );
-        continue;
-      }
-      // HU-29 CA3: con el video apagado, ninguna pieza de video entra al plan.
-      if (!encendidos.video && COMBINACIONES_VIDEO.includes(pieza.combinacion)) {
-        descartadas.push(`«${pieza.idea}»: el video está apagado en Ajustes › Medios`);
-        continue;
-      }
-      // HU-07: si le falta algo, vuelve una vez al Estratega.
-      const revisada = await corregirPieza(deps, ejecucionId, agentes.get('estratega'), pieza);
-      if ('fallos' in revisada) {
-        descartadas.push(`«${pieza.idea}»: ${revisada.fallos.join(' ')}`);
-        continue;
-      }
-      if (!cuentas.has(revisada.pieza.red)) {
-        descartadas.push(`«${pieza.idea}»: el Estratega la pasó a ${revisada.pieza.red}, que no está en este plan`);
-        continue;
-      }
-      if (!encendidos.video && COMBINACIONES_VIDEO.includes(revisada.pieza.combinacion)) {
-        descartadas.push(`«${pieza.idea}»: el Estratega la pasó a video, que está apagado en Ajustes › Medios`);
-        continue;
-      }
-      const corregida = await corregirEstilo(deps, ejecucionId, agentes.get('copywriter'), revisada.pieza, reglas);
-      if (corregida) listas.push(corregida);
-      else descartadas.push(`«${pieza.idea}»: ${fallosDeEstilo(revisada.pieza, reglas).join(' ')}`);
-    }
-    if (!listas.length) throw new ErrorPlan(`Ninguna pieza cumplió las reglas: ${descartadas.join('; ')}`);
 
-    const ids = await guardarPiezas(deps, ejecucionId, listas, cuentas);
-    // Paso 8.2: imagen o video de cada pieza. Un fallo deja la pieza con alerta, no tumba el plan.
-    const medios = await generarMediosDePiezas(
-      deps,
-      listas.map((p, i) => ({
-        id: ids[i], formato: p.formato, combinacion: p.combinacion, modo_fuente: p.modo_fuente,
-        referencias: p.referencias, arte: p.arte, guion: p.guion, audio: p.audio, montaje: p.montaje,
-      })),
-      nombreMarca,
+    // Etapa 1: el esqueleto.
+    const { esqueleto, reanuda } = await esqueletoDelPlan(deps, ejecucionId, redes, sugerencia, encendidos.video);
+    const { valores: finales, reglas } = await cargarValores(deps, redes);
+    const agentes = await cargarAgentes(deps.db, finales);
+    const { rows: hechas } = await deps.db.query(
+      `select orden_plan from piezas where ejecucion_id = $1 and orden_plan is not null`,
+      [ejecucionId],
     );
-    await avisar(
-      deps.db,
-      'plan_listo',
-      `${nombreMarca}: tu plan de la semana está listo, ${listas.length} piezas por revisar`,
-      '/semana',
-    );
+    const yaGuardadas = new Set<number>(hechas.map((h) => h.orden_plan));
+    if (reanuda) deps.log.info(`plan_semanal ${ejecucionId}: reanuda con ${yaGuardadas.size} piezas ya guardadas.`);
+
+    // Etapas 2 y 3, pieza por pieza: cada una se guarda y genera sus medios apenas está lista.
+    const ctx = { semana: esqueleto.semana, total: esqueleto.piezas.length, agentes };
+    const generarMedios = await prepararMedios(deps);
+    const medios: ResultadoMedios[] = [];
+    const descartadas: string[] = [];
+    let nuevas = 0;
+    for (const [i, original] of esqueleto.piezas.entries()) {
+      const orden = i + 1;
+      if (yaGuardadas.has(orden)) continue;
+      const nombre = `«${original.idea}»`;
+      try {
+        if (!cuentas.has(original.red)) {
+          descartadas.push(
+            cuentasFilas.some((c) => c.red === original.red)
+              ? `${nombre}: la red ${original.red} no está entre las elegidas para este plan`
+              : `${nombre}: la red ${original.red} no tiene cuenta activa`,
+          );
+          continue;
+        }
+        // HU-29 CA3: con el video apagado, ninguna pieza de video entra al plan.
+        if (!encendidos.video && COMBINACIONES_VIDEO.includes(original.combinacion)) {
+          descartadas.push(`${nombre}: el video está apagado en Ajustes › Medios`);
+          continue;
+        }
+        // HU-07: si a la ficha le falta algo, vuelve una vez al Estratega.
+        const revisada = await corregirFicha(deps, ejecucionId, agentes.get('estratega'), original);
+        if ('fallos' in revisada) {
+          descartadas.push(`${nombre}: ${revisada.fallos.join(' ')}`);
+          continue;
+        }
+        const ficha = revisada.ficha;
+        if (!cuentas.has(ficha.red)) {
+          descartadas.push(`${nombre}: el Estratega la pasó a ${ficha.red}, que no está en este plan`);
+          continue;
+        }
+        if (!encendidos.video && COMBINACIONES_VIDEO.includes(ficha.combinacion)) {
+          descartadas.push(`${nombre}: el Estratega la pasó a video, que está apagado en Ajustes › Medios`);
+          continue;
+        }
+        const armada = await armarPieza(deps, ejecucionId, ctx, orden, ficha);
+        if (!armada.ok) {
+          descartadas.push(`${nombre}: ${armada.fallos.join(' ')}`);
+          continue;
+        }
+        const corregida = await corregirEstilo(deps, ejecucionId, agentes.get('copywriter'), armada.pieza, reglas);
+        if (!corregida) {
+          descartadas.push(`${nombre}: ${fallosDeEstilo(armada.pieza, reglas).join(' ')}`);
+          continue;
+        }
+        const id = await guardarPieza(deps, ejecucionId, corregida, cuentas.get(corregida.red)!, orden);
+        if (!id) continue; // otro intento ya la guardó
+        nuevas++;
+        // Paso 8.2: imagen o video de la pieza. Un fallo deja la pieza con alerta, no tumba el plan.
+        const m = await generarMedios({
+          id, formato: corregida.formato, combinacion: corregida.combinacion, modo_fuente: corregida.modo_fuente,
+          referencias: corregida.referencias, arte: corregida.arte, guion: corregida.guion, audio: corregida.audio, montaje: corregida.montaje,
+        });
+        medios.push(m);
+        // La alerta de la revisión del Director no se pierde con la de los medios.
+        if (corregida.alerta) {
+          await deps.db.query(
+            `update piezas set alerta = left(case when alerta is null or alerta = $2 then $2 else $2 || ' · ' || alerta end, 600) where id = $1`,
+            [id, corregida.alerta],
+          );
+        }
+      } catch (e) {
+        // Una pieza que falla no tumba el plan.
+        deps.log.error(`plan_semanal ${ejecucionId}: la pieza ${orden} falló: ${(e as Error).message}`);
+        descartadas.push(`${nombre}: ${(e as Error).message}`);
+      }
+    }
+
+    const { rows: total } = await deps.db.query(`select count(*)::int as n from piezas where ejecucion_id = $1`, [ejecucionId]);
+    const piezas = total[0].n as number;
+    if (!piezas) throw new ErrorPlan(`Ninguna pieza cumplió las reglas: ${descartadas.join('; ')}`);
+    await deps.db.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
+
+    await avisarMedios(deps, medios, nombreMarca);
+    await avisar(deps.db, 'plan_listo', `${nombreMarca}: tu plan de la semana está listo, ${piezas} piezas por revisar`, '/semana');
     if (descartadas.length) {
       await avisar(
         deps.db,
@@ -329,8 +385,8 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
         `/registro?ejecucion=${ejecucionId}`,
       );
     }
-    deps.log.info(`plan_semanal ${ejecucionId}: ok, ${listas.length} piezas.`);
-    return { estado: 'ok', ejecucionId, piezas: listas.length, descartadas, conMedios: medios.filter((m) => m.estado === 'ok').length };
+    deps.log.info(`plan_semanal ${ejecucionId}: ok, ${piezas} piezas (${nuevas} en este intento).`);
+    return { estado: 'ok', ejecucionId, piezas, descartadas, conMedios: medios.filter((m) => m.estado === 'ok').length };
   } catch (e) {
     const motivo = (e as Error).message;
     deps.log.error(`plan_semanal ${ejecucionId}: error: ${motivo}`);

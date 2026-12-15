@@ -30,4 +30,5 @@ Cada texto termina con uno solo de estos llamados: {{llamados}}. Nunca inventes 
 
 ## Respuesta (solo JSON)
 { "texto": "...", "hashtags": ["..."], "texto_pantalla": ["..."],
+  "redes_extra": [{ "red": "...", "texto": "el texto adaptado a esa red, si te lo piden" }],
   "variante_b": "una segunda versión con otro arranque" }

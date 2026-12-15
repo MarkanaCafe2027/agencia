@@ -12,7 +12,7 @@ import { cargarAgentes, cargarValores } from '../../src/config.ts';
 import type { PedidoIA } from '../../src/ia.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { rehacer } from '../../src/rehacer.ts';
-import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
+import { IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
 const admin = poolAdmin();
@@ -42,7 +42,7 @@ async function conLogo(almacen: Almacen) {
 /** Plan de 8 piezas (la 6.ª en carrusel) con medios simulados. Devuelve el almacén y la ejecución. */
 async function conPlan() {
   const almacen = await conLogo(almacenEnMemoria());
-  const ia = new IAGrabada({ director: directorNormal(plan([0, 1, 2, 3, 4, 5, 6, 7].map((n) => pieza(n)))), ...RESPUESTAS_EQUIPO });
+  const ia = new IAGrabada({ ...equipoPlan(plan([0, 1, 2, 3, 4, 5, 6, 7].map((n) => pieza(n)))) });
   const r = await planSemanal({ ...deps(worker, ia), almacen, medios: { modo: 'simulado' } });
   expect(r.estado).toBe('ok');
   return { almacen, planId: r.ejecucionId as string };
@@ -185,7 +185,7 @@ describe('preferencias aprendidas (HU-15)', () => {
   it('CA1: 3 comentarios parecidos → «Usar menos emojis» propuesta con veces 3; los ya contados no suman', async () => {
     const ids = await sembrar(COMENTARIOS);
     await sembrar(['Este comentario es de hace dos meses.'], '2026-10-01');
-    const ia = new IAGrabada({ director: directorNormal(), analista: [analistaQueAgrupa], ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan(), analista: [analistaQueAgrupa] });
     const r = await planSemanal({ ...deps(worker, ia), medios: { modo: 'simulado' }, almacen: await conLogo(almacenEnMemoria()) });
     expect(r.estado).toBe('ok');
     const tarea = ia.llamadasDe('analista')[0].mensajes[0].contenido;
@@ -211,7 +211,7 @@ describe('preferencias aprendidas (HU-15)', () => {
 
   it('con menos de 3 comentarios el Analista no se llama', async () => {
     await sembrar(COMENTARIOS.slice(0, 2));
-    const ia = new IAGrabada({ director: directorNormal(), analista: [analistaQueAgrupa], ...RESPUESTAS_EQUIPO });
+    const ia = new IAGrabada({ ...equipoPlan(), analista: [analistaQueAgrupa] });
     const r = await planSemanal({ ...deps(worker, ia), medios: { modo: 'simulado' }, almacen: await conLogo(almacenEnMemoria()) });
     expect(r.estado).toBe('ok');
     expect(ia.llamadasDe('analista')).toHaveLength(0);
@@ -224,7 +224,7 @@ describe('preferencias aprendidas (HU-15)', () => {
     );
     const correr = async () => {
       await prepararBase(admin);
-      const ia = new IAGrabada({ director: directorNormal(), ...RESPUESTAS_EQUIPO });
+      const ia = new IAGrabada({ ...equipoPlan() });
       const r = await planSemanal({ ...deps(worker, ia), medios: { modo: 'simulado' }, almacen: await conLogo(almacenEnMemoria()) });
       expect(r.estado).toBe('ok');
       return ia.llamadasDe('director')[0].sistema;

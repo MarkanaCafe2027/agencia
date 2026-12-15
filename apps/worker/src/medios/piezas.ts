@@ -161,22 +161,19 @@ export async function mediosDePieza(
 }
 
 /**
- * Genera los medios de las piezas recién guardadas, de a una. Un fallo no tumba el plan: la
- * pieza queda con su alerta y llega un aviso (límite de gasto o error).
+ * Prepara lo que necesitan los medios (almacén, opciones y proveedores elegidos) una sola vez y
+ * devuelve con qué generar los de cada pieza. J1 (D161): el plan los genera apenas guarda cada pieza.
  */
-export async function generarMediosDePiezas(
-  deps: Dependencias,
-  piezas: PiezaParaMedios[],
-  nombreMarca: string,
-): Promise<ResultadoMedios[]> {
+export async function prepararMedios(deps: Dependencias): Promise<(p: PiezaParaMedios) => Promise<ResultadoMedios>> {
   const almacen = deps.almacen ?? almacenDesdeEntorno(deps.marca);
   const opciones = deps.medios ?? opcionesMediosDesdeEntorno();
   const elecciones = new Map<TipoConfig, Eleccion>();
   for (const tipo of ['imagen', 'video', 'voz', 'musica'] as const) elecciones.set(tipo, await elegirProveedores(deps, tipo, opciones));
+  return (p) => mediosDePieza(deps, almacen, p, elecciones, opciones);
+}
 
-  const resultados: ResultadoMedios[] = [];
-  for (const p of piezas) resultados.push(await mediosDePieza(deps, almacen, p, elecciones, opciones));
-
+/** Un solo aviso por el límite de gasto y otro por los errores de medios de un grupo de piezas. */
+export async function avisarMedios(deps: Dependencias, resultados: ResultadoMedios[], nombreMarca: string): Promise<void> {
   const enLimite = resultados.filter((r) => r.estado === 'limite');
   if (enLimite.length) {
     await avisar(deps.db, 'limite_gasto', `${nombreMarca}: se alcanzó el límite de gasto de medios del mes; ${enLimite.length} piezas quedaron sin generar`, '/ajustes');
@@ -187,5 +184,20 @@ export async function generarMediosDePiezas(
   }
   const ok = resultados.filter((r) => r.estado === 'ok').length;
   deps.log.info(`medios: ${ok} piezas con medios, ${enLimite.length} en el límite, ${conError.length} con error.`);
+}
+
+/**
+ * Genera los medios de las piezas recién guardadas, de a una. Un fallo no tumba el plan: la
+ * pieza queda con su alerta y llega un aviso (límite de gasto o error).
+ */
+export async function generarMediosDePiezas(
+  deps: Dependencias,
+  piezas: PiezaParaMedios[],
+  nombreMarca: string,
+): Promise<ResultadoMedios[]> {
+  const generar = await prepararMedios(deps);
+  const resultados: ResultadoMedios[] = [];
+  for (const p of piezas) resultados.push(await generar(p));
+  await avisarMedios(deps, resultados, nombreMarca);
   return resultados;
 }

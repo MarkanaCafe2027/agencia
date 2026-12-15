@@ -118,12 +118,87 @@ export const RESPUESTAS_EQUIPO = {
   copywriter: [JSON.stringify({ texto: 'Tu reunión merece un buen café. Reserva tu fecha.', hashtags: ['#MarkanaCafe'] })],
 };
 
-/** Director que llama a Investigador, Estratega y Copywriter, y luego entrega `final`. */
-export function directorNormal(final = plan()) {
-  return [
-    llamar('investigador', 'Dame 6 ideas para la semana.'),
-    llamar('estratega', 'Elige las mejores.'),
-    llamar('copywriter', 'Escribe el texto de la pieza 1.'),
-    final,
-  ];
+export const REVISION_OK = JSON.stringify({ ok: true });
+
+/** El esqueleto (J1, D161) de un plan completo: sin texto, arte, guion, audio ni montaje, con encargo. */
+export function esqueleto(final: string): string {
+  let j: any;
+  try {
+    j = JSON.parse(final);
+  } catch {
+    return final; // un JSON inválido a propósito
+  }
+  if (!Array.isArray(j?.piezas)) return final;
+  return JSON.stringify({
+    semana: j.semana,
+    resumen: j.resumen,
+    piezas: j.piezas.map((p: any) => {
+      const { texto: _t, hashtags: _h, arte: _a, guion: _g, audio: _au, montaje: _m, publicacion: _p, alerta: _al, ...ficha } = p;
+      return {
+        ...ficha,
+        redes_extra: (p.redes_extra ?? []).map((r: any) => ({ red: r.red, formato: r.formato })),
+        encargo: `Que se note el café hecho al momento: ${p.idea}`,
+      };
+    }),
+  });
 }
+
+/** Director de la etapa 1 (Investigador, Estratega y el esqueleto de `final`) que aprueba cada pieza. */
+export function directorNormal(final = plan()) {
+  return [llamar('investigador', 'Dame 6 ideas para la semana.'), llamar('estratega', 'Elige las mejores.'), esqueleto(final), REVISION_OK];
+}
+
+/** El número de pieza que el worker le pide a un especialista (etapa 2): «Pieza N de M». */
+export function numeroDePieza(p: PedidoIA): number {
+  const m = /Pieza (\d+) de \d+/.exec(p.mensajes[0]?.contenido ?? '');
+  if (!m) throw new Error(`${p.agente}: el pedido no dice qué pieza es`);
+  return Number(m[1]);
+}
+
+/**
+ * Todo el equipo grabado para un plan: el Director entrega el esqueleto de `final` y aprueba cada
+ * pieza; cada especialista entrega la parte de esa pieza que trae `final` (texto, arte, guion...).
+ */
+export function equipoPlan(final = plan()): Record<string, Grabada[]> {
+  let piezas: any[] = [];
+  try {
+    piezas = JSON.parse(final).piezas ?? [];
+  } catch {
+    // Plan inválido a propósito: los especialistas no llegan a hablar.
+  }
+  const de = (p: PedidoIA) => piezas[numeroDePieza(p) - 1];
+  const parte = (campo: string) => (p: PedidoIA) => JSON.stringify(de(p)[campo] ?? {});
+  return {
+    director: directorNormal(final),
+    investigador: RESPUESTAS_EQUIPO.investigador,
+    estratega: RESPUESTAS_EQUIPO.estratega,
+    copywriter: [
+      (p) => {
+        // Una corrección de estilo (no dice qué pieza es) devuelve el mismo texto: sigue sin cumplir.
+        const pedido = p.mensajes[0].contenido;
+        if (!/Pieza \d+ de/.test(pedido)) {
+          const linea = (k: string) => pedido.split('\n').find((l) => l.startsWith(`${k}: `))?.slice(k.length + 2) ?? '';
+          return JSON.stringify({ texto: linea('Texto'), hashtags: linea('Hashtags').split(' ').filter(Boolean) });
+        }
+        const x = de(p);
+        return JSON.stringify({ texto: x.texto, hashtags: x.hashtags, redes_extra: (x.redes_extra ?? []).filter((r: any) => r.texto) });
+      },
+    ],
+    director_arte: [parte('arte')],
+    productor_video: [parte('guion')],
+    productor_audio: [parte('audio')],
+    editor_video: [parte('montaje')],
+  };
+}
+
+/**
+ * Copywriter de `equipoPlan` que en la etapa 2 entrega el texto de cada pieza y, en las correcciones
+ * de estilo (que no dicen «Pieza N de M»), responde lo que devuelva `corregir`.
+ */
+export function copywriterQueCorrige(equipo: Record<string, Grabada[]>, corregir: (p: PedidoIA) => string): Grabada[] {
+  const porPieza = equipo.copywriter[0] as (p: PedidoIA) => string;
+  return [(p) => (/^Pieza \d+ de/.test(p.mensajes[0].contenido) ? porPieza(p) : corregir(p))];
+}
+
+/** Los pedidos de corrección de estilo al Copywriter (los que no son de la etapa 2). */
+export const correccionesDeEstilo = (ia: IAGrabada) => ia.llamadasDe('copywriter').filter((p) => !/^Pieza \d+ de/.test(p.mensajes[0].contenido));
