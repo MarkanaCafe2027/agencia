@@ -21,7 +21,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | D2a | Publicador de Instagram y Facebook, Reintentar y Pasar a paquete (Paso 7, HU-24) | Hecho el 2026-12-14. `npm run db:reset:local` y llenar `cuentas_sociales.id_cuenta` | `55919ff` |
 | D2b | Pantalla Publicar con los paquetes manuales (HU-25) | Hecho el 2026-12-14 | `0b160a0` |
 | D2c | Métricas, Resultados e informe del Analista (HU-27) | Hecho el 2026-12-15 | `ba1a3ea` |
-| E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | (pendiente) |
+| E1 | Cargar el paquete de marca: `referencias:subir` y `tokens.json` como única fuente de colores | Hecho el 2026-12-15. Corre `npm run referencias:subir` con `gcs` y `db` arriba (y otra vez después de E2) | `256767f` |
+| E1b | Las 7 plantillas de texto sobre imagen | Hecho el 2026-12-15. Compara las muestras de `npm run plantillas:muestras` con el libro | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -33,6 +34,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `docker compose build worker-markana` (aquí Docker Hub limitó las descargas) | C1b | Tú |
 | `docker compose build panel` y abrir http://localhost:3000 | C2a | Tú |
 | `docker compose up -d gcs db` y `npm run referencias:subir` (sube logos, referencias y patrones al bucket local) | E1 | Tú |
+| Comparar las 7 muestras de `.local/muestras/` con el libro de marca (`npm run plantillas:muestras`) | E1b | Tú |
 
 ## Decisiones
 
@@ -172,3 +174,21 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D93. Prueba de hex.** `packages/estilo/test/marca.test.ts` revisa el panel (`app`, `components`, `lib`), `apps/worker/src`, `apps/programador`, `packages/estilo/src` y `scripts`. Falla con cualquier hex escrito fuera de `marca.ts` y `tokens.json`, y si `marca.ts` tiene un hex que no sea de `tokens.json` o una de las dos señales de estado (ámbar y rojo, D47). Las carpetas de pruebas no se revisan: ahí aparece, por ejemplo, el color de la consultora, que es su propia marca y sale de su fila en `marcas`, nunca del código.
 - **D94. `npm run referencias:subir`** (`scripts/subir-referencias.mjs`): crea el bucket si falta (`BUCKET` o `markana-local`), sube cada archivo de `markana_marca/logos`, `referencias` y `patrones` como `marca/<carpeta>/<archivo>` (si ya estaba lo reemplaza, así un logo corregido llega al bucket) y antes comprueba que estén los 24 archivos que nombra `referencias_marca.sql`. Después ejecuta ese SQL en la base markana solo si ya existe la tabla `referencias_marca` (la crea `005_medios.sql` en E2, corrección 4) y si todavía no tiene filas `libro_marca`, así se puede correr varias veces. Hasta E2 sube los archivos y avisa que hay que volver a correrlo. Es solo para el emulador local; en la nube los archivos se suben en el Paso 11.
 - **D95. Simulador de imágenes y subtítulos.** Todavía no existen (llegan en E2 y E3). Toman sus colores, letras y tamaños de `COLOR`, `LETRA` y `FORMATOS` de `@agencia/estilo`; la prueba de hex ya revisa `apps/worker/src`, donde van a estar.
+
+### E1b · Plantillas de texto sobre imagen (Paso 8)
+
+- **D96. Cómo se arman:** las plantillas están en `apps/worker/src/plantillas/` y se arman con sharp. El texto se convierte en trazos con opentype.js, así la imagen sale igual en Windows, en Docker y en la nube, sin depender de las letras instaladas. Fredoka (SemiBold y Medium) y DM Sans (Regular y Medium) vienen de los paquetes `@fontsource/fredoka` y `@fontsource/dm-sans`, que son las letras de Google Fonts con su licencia SIL OFL. Van como dependencias de npm en vez de archivos sueltos en el repositorio. Cada plantilla entrega un JPEG (lo que pide Instagram) de calidad 90, sin submuestreo de color para que el texto quede nítido y sin metadatos: la ubicación de una foto subida nunca llega a la red. Los tamaños salen de `FORMATOS` de `tokens.json`: 1080x1350 para posts y 1080x1920 para historias. `npm run plantillas:muestras` deja una muestra de cada una en `.local/muestras/`.
+- **D97. Reglas que la plantilla hace cumplir:**
+  - **Títulos:** en Fredoka y mayúsculas, como mucho dos líneas. Si no entran, la letra baja hasta un mínimo; si aun así no entran, falla con `TEXTO_LARGO` y nunca corta el texto. La frase de `post_frase` puede usar hasta 4 líneas, porque es la pieza entera.
+  - **Colores:** cada texto se valida contra los pares del libro: las «combinaciones_si» de `tokens.json`, más negro y blanco entre sí. El menta y el menta claro nunca van como texto.
+  - **Caracteres:** un carácter que la letra no tiene, como un emoji, da `CARACTER_NO_SOPORTADO` en vez de salir como cuadrito.
+  - **Logo:** siempre abajo a la derecha, en una caja fija de 260x180 px. En posts va a 64 px de los bordes; en historias, a 270 px de abajo para quedar fuera de la barra de respuesta de Instagram. Se encoge sin deformarse (el círculo queda en 180 px, por encima de su mínimo de 170). La versión depende del fondo: negro sobre verde, menta claro y blanco; blanco sobre negro; el círculo verde sobre una foto. Sobre blanco el libro también permite el menta; se usa el negro.
+  - **Datos que no cumplen:** dan `DATOS_INVALIDOS`, con el campo y el problema en español.
+- **D98. Qué lleva cada plantilla:**
+  - `post_producto`: foto arriba (880 px) y franja negra con una etiqueta verde, el nombre en blanco y verde y una línea.
+  - `post_frase`: el patrón verde, la frase en negro y el botón «Conversemos por WhatsApp».
+  - `post_evento`: fondo negro, el título en blanco y verde, de 1 a 5 etiquetas en píldora (como mucho dos filas) y la foto, o la del carrito si la pieza no trae una.
+  - `post_testimonio`: exige la foto, la frase y el nombre. El Montador la usará solo con una foto real subida (E2), porque los testimonios nunca se inventan. La muestra no trae un testimonio: dice dónde va la frase.
+  - `historia_encuesta`: menta claro, la pregunta y un espacio blanco para el sticker de encuesta. La API no puede poner stickers, así que esa historia va como paquete: el sticker se pone a mano. Se conecta cuando el Montador use las plantillas.
+  - `historia_reserva`: el patrón verde, «Reserva tu fecha», una línea opcional, el vaso (o la foto de la pieza) y el botón «Escríbenos».
+- **D99. `historia_menu`:** toma la ficha `marca.productos` y la separa en «Para adultos» y «Para niños». Mientras los productos no tengan precio, no escribe ninguno y el botón dice «Cotiza tu evento por WhatsApp». Con precio lo muestra como `S/ 12` o `S/ 12.50`, y el botón dice «Reserva tu fecha por WhatsApp». Si la lista no entra en la historia, falla y no se sale del borde.
