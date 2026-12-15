@@ -7,7 +7,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const RAIZ = join(import.meta.dirname, '..', '..', '..', '..');
 if (existsSync(join(RAIZ, '.env'))) process.loadEnvFile(join(RAIZ, '.env'));
@@ -192,16 +192,39 @@ describe('HU-25 · Paquetes para publicar a mano', () => {
     expect(pedidos.every((p) => p.startsWith('/storage/v1/b/markana-local/'))).toBe(true);
   });
 
-  it('Descargar en la nube responde 501 hasta el Paso 13', async () => {
+  it('En la nube (gcs) descarga de Cloud Storage con el token de la cuenta de servicio (D148)', async () => {
     const id = await pieza('tiktok', '2026-12-15T23:00:00Z', { archivo: 'piezas/tiktok-1.mp4' });
-    process.env.ALMACENAMIENTO = 'gcs';
+    const { olvidarToken } = await import('../../lib/google');
+    olvidarToken();
+    const llamadas: { url: string; auth: string | null }[] = [];
+    const real = globalThis.fetch;
+    const espia = vi.spyOn(globalThis, 'fetch').mockImplementation(async (entrada, init) => {
+      const url = String(entrada);
+      const auth = new Headers(init?.headers).get('authorization');
+      llamadas.push({ url, auth });
+      if (url.startsWith('http://metadata.google.internal/')) {
+        expect(new Headers(init?.headers).get('metadata-flavor')).toBe('Google');
+        return Response.json({ access_token: 'token-sa-panel', expires_in: 3600 });
+      }
+      if (url.startsWith('https://storage.googleapis.com/')) return new Response('video-nube', { headers: { 'content-length': '10' } });
+      return real(entrada, init);
+    });
+    Object.assign(process.env, { ALMACENAMIENTO: 'gcs', BUCKET_MARKANA: 'proyecto-markana' });
     try {
       const { req, ctx } = get(`http://panel/api/markana/paquetes/${id}/descarga`, { id });
       const r = await rutaDescarga.GET(req, ctx);
-      expect(r.status).toBe(501);
-      expect((await r.json()).error.codigo).toBe('NO_DISPONIBLE');
+      expect(r.status).toBe(200);
+      expect(await r.text()).toBe('video-nube');
+      expect(llamadas.at(-1)).toEqual({
+        url: 'https://storage.googleapis.com/storage/v1/b/proyecto-markana/o/piezas%2Ftiktok-1.mp4?alt=media',
+        auth: 'Bearer token-sa-panel',
+      });
+      expect(pedidos).toEqual([]);
     } finally {
+      espia.mockRestore();
       process.env.ALMACENAMIENTO = 'emulador';
+      delete process.env.BUCKET_MARKANA;
+      olvidarToken();
     }
   });
 

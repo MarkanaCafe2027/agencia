@@ -3,17 +3,12 @@
 
 import { dependenciasDesdeEntorno } from './arranque.js';
 import { comprobarModoMedios } from './medios/index.js';
-import { ejecutarTarea, leerTarea } from './tareas.js';
-
-const VARIABLES = ['BRIEF', 'FEEDBACK_ID', 'FEEDBACK', 'MODO'];
+import { ejecutarTarea, leerTarea, variablesDelEntorno } from './tareas.js';
 
 async function main() {
   comprobarModoMedios();
   const tarea = leerTarea(process.env.TAREA);
-  const variables = Object.fromEntries(
-    VARIABLES.filter((v) => process.env[v] !== undefined).map((v) => [v, process.env[v]!]),
-  );
-  const deps = dependenciasDesdeEntorno(variables);
+  const deps = dependenciasDesdeEntorno(variablesDelEntorno(process.env));
   try {
     process.exitCode = (await ejecutarTarea(tarea, deps)) ? 0 : 1;
   } finally {

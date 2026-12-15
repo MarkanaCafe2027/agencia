@@ -1,7 +1,9 @@
 // Bucket de la marca para el worker (E2a, D104): sube lo generado y lee las referencias.
-// En local habla con el emulador (STORAGE_EMULATOR_HOST, fake-gcs-server); en la nube llega
-// con el Paso 11. Cada marca usa solo su bucket: BUCKET, o <marca>-local en local.
+// En local habla con el emulador (STORAGE_EMULATOR_HOST, fake-gcs-server). En la nube
+// (ALMACENAMIENTO=gcs) usa la misma API JSON de Cloud Storage con el token de su cuenta de
+// servicio (D148). Cada marca usa solo su bucket: BUCKET, o <marca>-local en local.
 
+import { tokenDeMetadatos, type Fetch } from './google.js';
 import type { Marca } from './tipos.js';
 
 export interface Almacen {
@@ -24,24 +26,51 @@ export function rutaSegura(ruta: string): string {
   return ruta;
 }
 
-export function almacenEmulador(host: string, bucket: string): Almacen {
-  const base = host.replace(/\/$/, '');
+/**
+ * Bucket por la API JSON de Cloud Storage. `token` falta en el emulador, que no pide
+ * autenticación; en la nube da el token de la cuenta de servicio.
+ */
+export function almacenJson(
+  base: string,
+  bucket: string,
+  opciones: { token?: () => Promise<string>; fetch?: Fetch; donde?: string } = {},
+): Almacen {
+  const raiz = base.replace(/\/$/, '');
+  const pedir = opciones.fetch ?? fetch;
+  const donde = opciones.donde ?? 'El almacenamiento';
+  const cabeceras = async (extra: Record<string, string> = {}) =>
+    opciones.token ? { ...extra, Authorization: `Bearer ${await opciones.token()}` } : extra;
   return {
     bucket,
     async subir(ruta, bytes, tipo) {
-      const r = await fetch(
-        `${base}/upload/storage/v1/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(rutaSegura(ruta))}`,
-        { method: 'POST', headers: { 'Content-Type': tipo }, body: new Uint8Array(bytes) },
+      const r = await pedir(
+        `${raiz}/upload/storage/v1/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(rutaSegura(ruta))}`,
+        { method: 'POST', headers: await cabeceras({ 'Content-Type': tipo }), body: new Uint8Array(bytes) },
       );
-      if (!r.ok) throw new ErrorAlmacen('FALLO', `El emulador respondió ${r.status} al subir ${ruta}`);
+      if (!r.ok) throw new ErrorAlmacen('FALLO', `${donde} respondió ${r.status} al subir ${ruta}`);
     },
     async leer(ruta) {
-      const r = await fetch(`${base}/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(rutaSegura(ruta))}?alt=media`);
+      const r = await pedir(`${raiz}/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(rutaSegura(ruta))}?alt=media`, {
+        headers: await cabeceras(),
+      });
       if (r.status === 404) throw new ErrorAlmacen('NO_EXISTE', `No existe ${ruta} en ${bucket}`);
-      if (!r.ok) throw new ErrorAlmacen('FALLO', `El emulador respondió ${r.status} al leer ${ruta}`);
+      if (!r.ok) throw new ErrorAlmacen('FALLO', `${donde} respondió ${r.status} al leer ${ruta}`);
       return Buffer.from(await r.arrayBuffer());
     },
   };
+}
+
+export function almacenEmulador(host: string, bucket: string): Almacen {
+  return almacenJson(host, bucket, { donde: 'El emulador' });
+}
+
+/** Cloud Storage real, con el token de la cuenta de servicio del trabajo (D148). */
+export function almacenGcs(bucket: string, fetchFn: Fetch = fetch): Almacen {
+  return almacenJson('https://storage.googleapis.com', bucket, {
+    token: tokenDeMetadatos(fetchFn),
+    fetch: fetchFn,
+    donde: 'Cloud Storage',
+  });
 }
 
 /** Para pruebas: un bucket en memoria. */
@@ -61,11 +90,17 @@ export function almacenEnMemoria(bucket = 'prueba'): Almacen & { archivos: Map<s
   };
 }
 
-export function almacenDesdeEntorno(marca: Marca, env: NodeJS.ProcessEnv = process.env): Almacen {
-  const bucket = env.BUCKET || `${marca}-local`;
-  if (env.STORAGE_EMULATOR_HOST) return almacenEmulador(env.STORAGE_EMULATOR_HOST, bucket);
+export function almacenDesdeEntorno(marca: Marca, env: NodeJS.ProcessEnv = process.env, fetchFn: Fetch = fetch): Almacen {
+  if (env.STORAGE_EMULATOR_HOST) return almacenEmulador(env.STORAGE_EMULATOR_HOST, env.BUCKET || `${marca}-local`);
+  if (env.ALMACENAMIENTO === 'gcs') {
+    // En la nube el bucket es siempre el de la marca: PROYECTO-<marca> (11.6).
+    if (!env.BUCKET?.endsWith(`-${marca}`)) {
+      throw new ErrorAlmacen('NO_DISPONIBLE', `BUCKET debe ser el bucket de ${marca} (termina en -${marca}).`);
+    }
+    return almacenGcs(env.BUCKET, fetchFn);
+  }
   const noDisponible = async (): Promise<never> => {
-    throw new ErrorAlmacen('NO_DISPONIBLE', 'El bucket de la nube se conecta en el Paso 11; en local usa STORAGE_EMULATOR_HOST.');
+    throw new ErrorAlmacen('NO_DISPONIBLE', 'Falta el almacenamiento: en local usa STORAGE_EMULATOR_HOST y en la nube ALMACENAMIENTO=gcs con BUCKET.');
   };
-  return { bucket, subir: noDisponible, leer: noDisponible };
+  return { bucket: env.BUCKET || `${marca}-local`, subir: noDisponible, leer: noDisponible };
 }

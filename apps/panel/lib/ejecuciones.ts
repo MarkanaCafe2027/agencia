@@ -1,10 +1,12 @@
 // HU-05: Generar plan ahora. El panel crea la ejecución (para devolver su id) y lanza el
 // trabajo pasándole EJECUCION_ID; el worker la usa en lugar de crear otra (D44).
 //   LANZADOR=local:    POST http://worker-{marca}:8081/lanzar (servidor-local del worker).
-//   LANZADOR=cloudrun: API de Cloud Run Jobs (Paso 13).
+//   LANZADOR=cloudrun: API de Cloud Run Jobs (13.6, D148). Ejecuta el trabajo {marca}-{trabajo}
+//                      con TAREA y las variables como variables de entorno propias de esa ejecución.
 
 import type pg from "pg";
 import { ErrorApi } from "./errores";
+import { tokenGoogle } from "./google";
 import type { Marca } from "./marcas";
 import { elegirRedes, redesParaPlan } from "./redes-plan";
 
@@ -13,11 +15,58 @@ const MINUTOS_CAIDA = 45;
 
 export type Lanzar = (marca: Marca, tarea: string, variables: Record<string, string>) => Promise<void>;
 
+/**
+ * Trabajo de Cloud Run de cada tarea que lanza el panel. Las tareas cortas que piden FFmpeg o
+ * medios (foto, montaje, muestra de voz) usan el trabajo de alternativas, que tiene 2 GB y 2 CPU.
+ */
+export const TRABAJO_DE_TAREA: Record<string, string> = {
+  plan_semanal: "plan",
+  tendencias: "tendencias",
+  rehacer: "rehacer",
+  pieza_foto: "rehacer",
+  montaje: "rehacer",
+  muestra_voz: "rehacer",
+};
+
+type Fetch = typeof fetch;
+
+/** LANZADOR=cloudrun: POST .../jobs/{marca}-{trabajo}:run con las variables como entorno (D148). */
+export async function lanzarEnCloudRun(
+  marca: Marca,
+  tarea: string,
+  variables: Record<string, string>,
+  env: Record<string, string | undefined> = process.env,
+  fetchFn: Fetch = fetch,
+): Promise<void> {
+  const trabajo = TRABAJO_DE_TAREA[tarea];
+  if (!trabajo) throw new ErrorApi(500, "TAREA_SIN_TRABAJO", `La tarea ${tarea} no se lanza desde el panel.`);
+  const proyecto = env.GOOGLE_CLOUD_PROJECT;
+  const region = env.REGION;
+  if (!proyecto || !region) throw new ErrorApi(500, "LANZADOR_SIN_PROYECTO", "Faltan GOOGLE_CLOUD_PROJECT y REGION en el panel.");
+  const nombres = Object.keys(variables);
+  if (nombres.some((n) => !/^[A-Z][A-Z0-9_]*$/.test(n) || n === "TAREA" || n === "MARCA")) {
+    throw new ErrorApi(500, "VARIABLE_INVALIDA", "Las variables de la tarea tienen un nombre inválido.");
+  }
+  const url = `https://run.googleapis.com/v2/projects/${encodeURIComponent(proyecto)}/locations/${encodeURIComponent(region)}/jobs/${marca}-${trabajo}:run`;
+  const cuerpo = {
+    overrides: {
+      containerOverrides: [{ env: [{ name: "TAREA", value: tarea }, ...nombres.map((n) => ({ name: n, value: variables[n] }))] }],
+    },
+  };
+  const r = await fetchFn(url, {
+    method: "POST",
+    headers: { authorization: `Bearer ${await tokenGoogle(fetchFn)}`, "content-type": "application/json" },
+    body: JSON.stringify(cuerpo),
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) throw new Error(`Cloud Run respondió ${r.status} al lanzar ${marca}-${trabajo}.`);
+}
+
 export const lanzarDesdeEntorno: Lanzar = async (marca, tarea, variables) => {
   const modo = process.env.LANZADOR ?? "local";
-  if (modo !== "local") {
-    throw new ErrorApi(500, "LANZADOR_NO_DISPONIBLE", "El lanzamiento en Cloud Run llega en el Paso 13.");
-  }
+  if (modo === "cloudrun") return lanzarEnCloudRun(marca, tarea, variables);
+  if (modo !== "local") throw new ErrorApi(500, "LANZADOR_INVALIDO", "LANZADOR debe ser local o cloudrun.");
   const base = process.env[`WORKER_URL_${marca.toUpperCase()}`];
   if (!base) throw new ErrorApi(500, "LANZADOR_SIN_URL", `Falta WORKER_URL_${marca.toUpperCase()}.`);
   const r = await fetch(new URL("/lanzar", base), {

@@ -1,0 +1,16 @@
+# Construye y sube las imágenes del worker y del panel con una etiqueta a mano (10_jobs.sh y
+# 11_panel.sh la usan la primera vez, antes de que exista el despliegue automático). D149.
+#   gcloud builds submit . --config=infra/imagenes.yaml --substitutions=_REPO=...,_ETIQUETA=v1
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', 'apps/worker/Dockerfile', '-t', '${_REPO}/worker:${_ETIQUETA}', '.']
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', 'apps/panel/Dockerfile', '-t', '${_REPO}/panel:${_ETIQUETA}', '.']
+images:
+  - '${_REPO}/worker:${_ETIQUETA}'
+  - '${_REPO}/panel:${_ETIQUETA}'
+substitutions:
+  _REPO: ''
+  _ETIQUETA: v1
+options:
+  logging: CLOUD_LOGGING_ONLY

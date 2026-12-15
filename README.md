@@ -41,7 +41,7 @@ Los nombres son los mismos que tendrán los secretos y variables en la nube. Los
 | `MARKANA_FLUX_KEY`, `MARKANA_FAL_KEY`, `MARKANA_RUNWAY_KEY` | Proveedores de imagen y video de respaldo | Secreto |
 | `PUBLICAR_REAL` | `false` en local (publicación simulada) | `true` |
 | `META_GRAPH_VERSION`, `META_ETIQUETA_IA` | Opcionales de la Graph API (D2a) | Variable |
-| `MARCA`, `DB_HOST`, `ALMACENAMIENTO`, `STORAGE_EMULATOR_HOST` | Los pone `docker-compose.yml` | Variable (`MARCA`, `DB_HOST`) |
+| `MARCA`, `DB_HOST`, `ALMACENAMIENTO`, `STORAGE_EMULATOR_HOST` | Los pone `docker-compose.yml` | `MARCA`, `DB_HOST=/cloudsql/…` y `ALMACENAMIENTO=gcs` (D148) |
 | `TAREA` | La tarea de cada ejecución | La pone cada trabajo |
 
 ### `.env.panel` · panel
@@ -52,6 +52,7 @@ Los nombres son los mismos que tendrán los secretos y variables en la nube. Los
 | `DB_PASS_PANEL_MARKANA`, `DB_PASS_PANEL_CONSULTORA` | Claves del panel en cada base | Secreto |
 | `AUTH_MODO`, `LANZADOR`, `ALMACENAMIENTO`, `DB_HOST`, `WORKER_URL_MARKANA`, `STORAGE_EMULATOR_HOST` | Los pone `docker-compose.yml` (`local`) | `iap`, `cloudrun`, `gcs` |
 | `IAP_AUDIENCE` | Solo en la nube, con IAP | Variable |
+| `GOOGLE_CLOUD_PROJECT`, `REGION` | Solo en la nube: dónde están los trabajos que lanza el panel (D148) | Variable |
 | `BUCKET_MARKANA`, `BUCKET_CONSULTORA` | Buckets de cada marca (en local, `markana-local`) | Variable |
 
 ### Programador
@@ -104,3 +105,31 @@ trivy image --severity HIGH,CRITICAL --ignore-unfixed agencia-worker-markana
 - Las imágenes parten de `node:26-slim` fijada por su huella (`@sha256:…`); Dependabot propone la nueva cada semana.
 - La etapa final aplica los parches de Debian (`apt-get upgrade`) y no lleva npm.
 - Las altas de Debian sin arreglo publicado no frenan la subida: se revisan cuando Dependabot cambia la huella.
+
+## Nube (Pasos 11 a 13)
+
+Los scripts de `infra/` crean todo en Google Cloud. Córrelos desde la raíz del repositorio, en orden, en Cloud Shell o en Git Bash con `gcloud` instalado. Necesitan `PROYECTO`; la región por defecto es `southamerica-west1`. Son idempotentes: si algo ya existe, no lo vuelven a crear. Las claves se escriben sin que se vean y viajan por stdin: nunca como argumento ni en el historial (D149).
+
+| Script | Paso | Qué hace |
+| --- | --- | --- |
+| `01_apis.sh` | 11.3 | Activa las APIs |
+| `02_cuentas_servicio.sh` | 11.3 | `sa-panel`, `sa-worker-markana`, `sa-worker-consultora`, `sa-scheduler` y `sa-cloudbuild` |
+| `03_artifact_registry.sh` | 11.3 | Repositorio de imágenes `agencia` |
+| `04_cloudsql.sh` | 11.4 | Instancia `agencia-db`, bases `markana` y `consultora`, clave de `postgres` |
+| `05_buckets.sh` | 11.6 | Un bucket privado por marca y uno para Cloud Build |
+| `06_permisos.sh` | 11.6, 11.7, 13.4 | Buckets, Cloud SQL, Vertex AI y despliegue |
+| `07_secretos.sh` | 11.5, 11.8, 13.6, 13.8 | Claves de servicios externos; cada una la lee solo el worker de su marca |
+| `08_db_scripts.sh` | 12.1, 12.2 | Usuarios de cada marca y scripts de `db/sql/` por Cloud SQL Auth Proxy |
+| `09_copiar_config.sh` | 12.3 | Copia distritos, fechas clave, temas vetados y preferencias de tu base local |
+| `99_verificar.sh` | 11 | «Listo cuando» del Paso 11 |
+| `10_jobs.sh` | 13.1, 13.6 | Los 5 trabajos de Markana (construye las imágenes la primera vez) |
+| `11_panel.sh` | 13.2, 13.3 | Panel privado con IAP, solo para tu correo |
+| `12_scheduler.sh` | 13.5, 13.6 | Los 4 horarios en hora de Lima |
+| `13_verificar.sh` | 13 | «Listo cuando» de 13.1 a 13.6 |
+| `14_referencias.sh` | 13.7 | Sube el libro de marca al bucket y registra las referencias |
+
+```bash
+PROYECTO=tu-id-de-proyecto bash infra/01_apis.sh
+```
+
+Después de `11_panel.sh`, cada push a `main` despliega solo con `cloudbuild.yaml` (13.4): primero `npm audit`, luego las imágenes, el panel y los 5 trabajos.

@@ -11,7 +11,7 @@ import { planSemanal } from './plan-semanal.js';
 import { opcionesDesdeEntorno, publicar } from './publicador.js';
 import { rehacer } from './rehacer.js';
 import { recogerTendencias } from './tendencias/index.js';
-import { MARCAS, TAREAS, type Dependencias, type Marca, type Tarea } from './tipos.js';
+import { MARCAS, TAREAS, VARIABLES_TAREA, type Dependencias, type Marca, type Tarea } from './tipos.js';
 
 export class ErrorTarea extends Error {
   constructor(
@@ -73,4 +73,9 @@ export async function ejecutarTarea(tarea: Tarea, deps: Dependencias): Promise<b
       return r.errores.length === 0;
     }
   }
+}
+
+/** Las variables de la ejecución que llegan en el entorno del Cloud Run Job (D148). */
+export function variablesDelEntorno(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(VARIABLES_TAREA.filter((v) => env[v] !== undefined).map((v) => [v, env[v]!]));
 }

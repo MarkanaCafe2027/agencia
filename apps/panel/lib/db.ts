@@ -1,6 +1,7 @@
 // HU-02: un pool por marca, con el usuario panel_{marca}. Todas las consultas se hacen en
 // el servidor; el navegador nunca recibe una contraseña.
-// En local: Postgres de Docker (DB_HOST). En la nube (Paso 13) se agrega el conector de Cloud SQL.
+// En local: Postgres de Docker (DB_HOST=db). En la nube, el socket de Cloud SQL que monta Cloud Run:
+// DB_HOST=/cloudsql/PROYECTO:REGION:agencia-db (D148).
 
 import pg from "pg";
 import { ErrorApi } from "./errores";

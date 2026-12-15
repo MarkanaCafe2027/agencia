@@ -1,6 +1,7 @@
 // Conexión a la base de la marca, siempre con el usuario worker_<marca>.
-// En local: Postgres de Docker (DB_HOST). En la nube (Paso 13) se agrega el
-// conector de Cloud SQL; hasta entonces, sin DB_HOST el worker no arranca.
+// En local: Postgres de Docker (DB_HOST=db). En la nube, el socket que Cloud Run monta con
+// --set-cloudsql-instances: DB_HOST=/cloudsql/PROYECTO:REGION:agencia-db (D148). Sin DB_HOST
+// el worker no arranca.
 
 import pg from 'pg';
 import type { Marca } from './tipos.js';
@@ -15,7 +16,7 @@ export function crearPool(marca: Marca, env: NodeJS.ProcessEnv = process.env): p
     throw new Error(`DB_NAME=${base} no corresponde a la marca ${marca}.`);
   }
   if (!env.DB_HOST) {
-    throw new Error('Falta DB_HOST. En local es "db" (docker compose) o 127.0.0.1.');
+    throw new Error('Falta DB_HOST. En local es "db" (docker compose) o 127.0.0.1; en la nube, /cloudsql/PROYECTO:REGION:agencia-db.');
   }
   if (!env.DB_PASS) throw new Error('Falta DB_PASS.');
 

@@ -10,6 +10,15 @@ export const MARCAS: readonly Marca[] = ['markana', 'consultora'];
 export type Tarea = 'plan_semanal' | 'metricas' | 'publicar' | 'pieza_foto' | 'montaje' | 'muestra_voz' | 'rehacer' | 'tendencias';
 export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar', 'pieza_foto', 'montaje', 'muestra_voz', 'rehacer', 'tendencias'];
 
+/**
+ * Variables propias de cada ejecución. En local llegan en el cuerpo de POST /lanzar; en la nube,
+ * como variables de entorno que el panel pone al lanzar el trabajo (D148).
+ */
+export const VARIABLES_TAREA = [
+  'BRIEF', 'FEEDBACK_ID', 'FEEDBACK', 'MODO', 'EJECUCION_ID',
+  'REFERENCIA_ID', 'PROGRAMADA_PARA', 'RED', 'PIEZA_ID', 'PARTE', 'CLAVE',
+] as const;
+
 export interface ModeloIA {
   uuid: string;
   modelId: string;

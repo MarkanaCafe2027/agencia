@@ -1,7 +1,7 @@
 // URLs firmadas para leer archivos del bucket (HU-23: vencen a los 15 minutos, CA4). En local el
 // emulador de GCS no firma (plan, 2.3): la URL es una ruta del panel con un HMAC de la marca, la
-// ruta y el vencimiento, como la de subida (D119). En la nube será una URL firmada V4 de GCS
-// con la misma respuesta (Paso 13, D137).
+// ruta y el vencimiento, como la de subida (D119). En la nube se usa la misma ruta: el panel lee
+// el bucket con su cuenta de servicio y todo pasa por IAP (D148, en lugar de la V4 de D137).
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { rutaSegura } from "./archivos";

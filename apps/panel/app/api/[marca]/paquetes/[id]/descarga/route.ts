@@ -1,6 +1,6 @@
 // GET /api/{marca}/paquetes/{id}/descarga (HU-25): el archivo del paquete con su nombre
 // markana_AAAAMMDD_HHMM_red.ext y Content-Disposition: attachment. Con ?ver=1 va «inline»,
-// para la vista previa. En local lo sirve el panel desde el emulador; en la nube, URL firmada (Paso 13).
+// para la vista previa. El panel lo lee del bucket de la marca (emulador o Cloud Storage, D148).
 import { rutaDeMarca } from "@/lib/api";
 import { leerArchivo } from "@/lib/archivos";
 import { db } from "@/lib/db";

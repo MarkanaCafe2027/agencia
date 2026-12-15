@@ -1,8 +1,10 @@
-// Archivos del bucket de cada marca. En local (ALMACENAMIENTO=emulador) el panel los lee del
-// emulador y los sirve por su propia ruta, porque el emulador no firma URLs (plan, 2.3). En la
-// nube se usarán URLs firmadas (Paso 13). Cada marca tiene su bucket: nunca se cruzan (D80).
+// Archivos del bucket de cada marca, por la API JSON de Cloud Storage. En local
+// (ALMACENAMIENTO=emulador) habla con fake-gcs-server; en la nube (ALMACENAMIENTO=gcs) con
+// Cloud Storage y el token de sa-panel. En los dos casos el panel sirve los archivos por su
+// propia ruta firmada, detrás de IAP (D148). Cada marca tiene su bucket: nunca se cruzan (D80).
 
 import { ErrorApi } from "./errores";
+import { tokenGoogle } from "./google";
 import type { Marca } from "./marcas";
 
 const TIPOS: Record<string, string> = {
@@ -48,16 +50,25 @@ export function rutaSegura(ruta: string): string {
   return r;
 }
 
+/** Dónde está la API de almacenamiento y con qué cabeceras se le habla. */
+export function apiAlmacen(): { base: string; cabeceras: () => Promise<Record<string, string>> } {
+  const modo = process.env.ALMACENAMIENTO;
+  if (modo === "emulador") {
+    return { base: (process.env.STORAGE_EMULATOR_HOST || "http://localhost:4443").replace(/\/$/, ""), cabeceras: async () => ({}) };
+  }
+  if (modo === "gcs") {
+    return { base: "https://storage.googleapis.com", cabeceras: async () => ({ authorization: `Bearer ${await tokenGoogle()}` }) };
+  }
+  throw new ErrorApi(500, "SIN_ALMACENAMIENTO", "Falta ALMACENAMIENTO: emulador en local o gcs en la nube.");
+}
+
 /** Lee un archivo del bucket de la marca. */
 export async function leerArchivo(marca: Marca, ruta: string): Promise<{ cuerpo: ReadableStream<Uint8Array>; tipo: string; largo: string | null }> {
-  if (process.env.ALMACENAMIENTO !== "emulador") {
-    throw new ErrorApi(501, "NO_DISPONIBLE", "Las descargas en la nube usan URLs firmadas y llegan en el Paso 13.");
-  }
-  const host = process.env.STORAGE_EMULATOR_HOST || "http://localhost:4443";
-  const url = `${host}/storage/v1/b/${encodeURIComponent(bucketDe(marca))}/o/${encodeURIComponent(rutaSegura(ruta))}?alt=media`;
+  const api = apiAlmacen();
+  const url = `${api.base}/storage/v1/b/${encodeURIComponent(bucketDe(marca))}/o/${encodeURIComponent(rutaSegura(ruta))}?alt=media`;
   let r: Response;
   try {
-    r = await fetch(url, { cache: "no-store" });
+    r = await fetch(url, { cache: "no-store", headers: await api.cabeceras() });
   } catch {
     throw new ErrorApi(502, "ALMACENAMIENTO_CAIDO", "No pude leer el archivo: el almacenamiento no responde.");
   }
@@ -76,17 +87,15 @@ export interface AlmacenPanel {
   borrar(ruta: string): Promise<void>;
 }
 
-/** Bucket de la marca en el emulador (ALMACENAMIENTO=emulador). En la nube, Paso 13. */
+/** Bucket de la marca: el emulador en local o Cloud Storage en la nube (D148). */
 export function almacenDe(marca: Marca): AlmacenPanel {
-  const noDisponible = async (): Promise<never> => {
-    throw new ErrorApi(501, "NO_DISPONIBLE", "El bucket de la nube se conecta en el Paso 13.");
-  };
-  if (process.env.ALMACENAMIENTO !== "emulador") return { leer: noDisponible, escribir: noDisponible, borrar: noDisponible };
-  const host = (process.env.STORAGE_EMULATOR_HOST || "http://localhost:4443").replace(/\/$/, "");
+  const api = apiAlmacen();
+  const host = api.base;
   const bucket = encodeURIComponent(bucketDe(marca));
-  const pedir = async (url: string, init?: RequestInit) => {
+  const pedir = async (url: string, init: RequestInit = {}) => {
+    const cabeceras = { ...(init.headers as Record<string, string> | undefined), ...(await api.cabeceras()) };
     try {
-      return await fetch(url, { cache: "no-store", ...init });
+      return await fetch(url, { cache: "no-store", ...init, headers: cabeceras });
     } catch {
       throw new ErrorApi(502, "ALMACENAMIENTO_CAIDO", "El almacenamiento no responde.");
     }

@@ -5,7 +5,7 @@
 //      a JPG, crea la miniatura de 400 px y guarda la fila en referencias_marca (origen 'subida').
 //      Con modo 'foto_tal_cual' además lanza la tarea pieza_foto del worker.
 // En local, la «URL firmada» es una ruta del panel con una firma HMAC por marca que vence a los
-// 10 minutos y solo acepta PUT (D119). En la nube será una URL firmada V4 de GCS (Paso 13).
+// 10 minutos y solo acepta PUT (D119). En la nube es la misma ruta, detrás de IAP (D148).
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { COLOR } from "@agencia/estilo";

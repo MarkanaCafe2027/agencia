@@ -1,0 +1,16 @@
+# Lo que no se sube a Cloud Build con «gcloud builds submit» (infra/lib_imagenes.sh). Las
+# imágenes solo usan package*.json, .npmrc, apps/ y packages/.
+#!include:.gitignore
+.git
+.github
+docs
+markana_marca
+db
+skills
+scripts
+test
+infra
+**/node_modules
+**/.next
+**/dist
+**/test-results

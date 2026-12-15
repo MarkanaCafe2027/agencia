@@ -38,6 +38,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | `208a3ff` |
 | G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | 2d8ae87 |
 | G2 | Pruebas y revisión de seguridad (10.2 y 10.3) | Hecho el 2026-12-15. `docker compose build --no-cache` y `trivy image` de las 3 imágenes en tu computadora | 0ce16a1 |
+| H2-H3 | Código para la nube (D148) y scripts de `infra/` con `cloudbuild.yaml` (11.3 a 13.7, D149) | Hecho el 2026-12-15. Correr los scripts en tu proyecto de Google Cloud (H1 antes) | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -68,6 +69,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F4: `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. En `.env.markana`, `APIFY_TOKEN` (Apify) y `CLIMA_API_KEY` (Google Maps Platform con la Weather API activada). Luego `docker compose exec worker-markana node dist/lanzar.js tendencias`, revisar Semana › Tendencias (la primera corrida real confirma las direcciones de los RSS de RPP, Andina y El Comercio, y el costo de Apify por debajo de US$0.50) y, después de un plan y una ronda de alternativas, `npm run verificar:fase-f` | F4 (D145) | Tú |
 | G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
 | G2: `docker compose build --no-cache` (aquí npm no puede bajar paquetes dentro de la construcción y Debian no está en la red permitida) y `trivy image --severity HIGH,CRITICAL --ignore-unfixed` de `agencia-worker-markana`, `agencia-panel` y `agencia-programador`: sin altas ni críticas con arreglo. Marcar en la pestaña Historias de usuario los criterios de prioridad Alta que ya pasan (10.2) | G2 (D147) | Tú |
+| H2-H3: con el proyecto creado (H1), correr `infra/01` a `09`, `99_verificar.sh`, `10` a `12`, `13_verificar.sh` y `14_referencias.sh` (README, sección «Nube»). Escribir las claves cuando las pidan. En la consola: el activador de Cloud Build sobre `main` con la cuenta `sa-cloudbuild` (13.4), la alerta `trabajo-fallido` (11.9) y la pantalla de consentimiento de IAP si la pide (13.3) | H2-H3 (D148, D149) | Tú + Chrome |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -659,3 +661,60 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - Debian tiene 49 altas: 3 con arreglo (`libc6`, `libc-bin`, `libzstd1`), 1 aplazada y 45 sin arreglo publicado. La etapa final corre `apt-get upgrade`, que aplica las 3 con arreglo. Las que no tienen arreglo no frenan la subida: se revisan cuando cambia la huella.
   - **Lo que no se pudo aquí:** construir las 3 imágenes. Dentro de la construcción, npm no confía en el proxy de este entorno, y `deb.debian.org` no está en su red. Por eso `docker compose build --no-cache` y el escaneo de las imágenes finales quedan para tu computadora, con los comandos del README (sección «Revisión de seguridad»).
   - **Criterios de prioridad Alta (10.2):** marcarlos en la pestaña de historias es tuyo. Cada historia ya cerrada tiene sus pruebas en verde.
+
+### H2-H3 · Nube
+
+- **D148. Lo que el código necesitaba para correr en la nube.** Antes de escribir los scripts aparecieron cuatro huecos en el código de la app:
+  - **Variables de cada ejecución.** El arranque del worker en la nube (`index.ts`) solo pasaba `BRIEF`, `FEEDBACK_ID`, `FEEDBACK` y `MODO`, y perdía `EJECUCION_ID`, `PIEZA_ID`, `PARTE`, `CLAVE`, `REFERENCIA_ID`, `PROGRAMADA_PARA` y `RED`. Ahora la lista está en un solo lugar (`VARIABLES_TAREA`, en `tipos.ts`), y una prueba revisa que cubra todas las que leen las tareas.
+  - **Cloud SQL.** Sin librería nueva: Cloud Run monta el socket de la instancia y `DB_HOST=/cloudsql/PROYECTO:REGION:agencia-db` funciona con `pg` tal cual, en el worker y en el panel.
+  - **Cloud Storage.** El worker y el panel ya hablaban con el emulador por la API JSON de Cloud Storage. Con `ALMACENAMIENTO=gcs` usan la misma API en `storage.googleapis.com`, con el token de su cuenta de servicio, que da el servidor de metadatos. No hay claves ni dependencias nuevas.
+    - El worker en la nube solo acepta un `BUCKET` que termine en `-<su marca>`.
+    - **Cambia D137:** el panel no firma URLs V4 de GCS. Sirve los archivos por su propia ruta firmada con HMAC, la misma de local, que en la nube queda detrás de IAP. Así no hace falta el permiso de firmar como la cuenta de servicio (`signBlob`), el bucket sigue cerrado y las subidas usan la misma ruta (hasta 20 MB, por debajo del límite de 32 MB de Cloud Run).
+  - **Lanzador `cloudrun`.** El panel llama a la API de Cloud Run Jobs: `POST …/jobs/{marca}-{trabajo}:run`. Pasa `TAREA` y las variables de la ejecución como entorno solo de esa ejecución. Necesita `GOOGLE_CLOUD_PROJECT` y `REGION`.
+    - El plan semanal va a `markana-plan` y las tendencias a `markana-tendencias`.
+    - Las alternativas y las tareas cortas que piden FFmpeg o medios (foto subida, montaje y muestra de voz) van a `markana-rehacer`, que tiene 2 GB y 2 CPU.
+    - **Se aparta del 13.6:** el plan da `run.jobsExecutorWithOverrides` a `sa-panel` solo sobre `markana-rehacer`. Pero «Generar plan ahora» y «Actualizar tendencias» también pasan `EJECUCION_ID`, así que el permiso va sobre `markana-plan`, `markana-tendencias` y `markana-rehacer`. Métricas y publicar los lanza solo el programador.
+  - **Pruebas:** 6 del worker y 4 del panel, con respuestas falsas del servidor de metadatos, de Cloud Storage y de Cloud Run. La prueba de descarga de paquetes (D2b), que esperaba un 501 «hasta el Paso 13», ahora comprueba que la descarga sale de Cloud Storage con el token.
+
+- **D149. Los scripts de `infra/` y `cloudbuild.yaml`.**
+  - **Forma.** Son scripts bash idempotentes: comprueban si algo existe antes de crearlo y, si ya está, lo actualizan con la misma configuración. Reciben `PROYECTO` y `REGION` (por defecto `southamerica-west1`) y cargan lo común de `config.sh`. Corren en Cloud Shell o en Git Bash; la tabla está en el README.
+  - **Claves.** Se escriben con `read -s` (dos veces, para confirmar) y viajan por stdin: `printf … | gcloud secrets create --data-file=-`, o el SQL por la entrada de `psql`. Nunca van como argumento ni quedan en el historial.
+    - Cada secreto tiene un solo lector: el worker de su marca, o `sa-panel` para `<marca>-db-panel`.
+    - `REEMPLAZAR=1` agrega una versión nueva.
+    - `99_verificar.sh` comprueba que cada secreto tenga un solo lector.
+  - **Usuarios de la base.** Se crean con SQL en `08_db_scripts.sh`, no con `gcloud sql users create`. En Cloud SQL, los usuarios que crea `gcloud` entran al rol `cloudsqlsuperuser`, que puede crear roles y bases. Con SQL quedan con `nocreatedb nocreaterole` y solo los permisos de `004_permisos_*`, como en local. Además, `gcloud sql users create` solo acepta la clave como argumento.
+  - **Clave de `postgres`.** La pide `gcloud sql users set-password --prompt-for-password`, sin mostrarla.
+  - **Instancia.** Postgres 16 Enterprise con `db-f1-micro`, la más pequeña; con `TIER` se cambia. 10 GB SSD con aumento automático. Copias a las 09:00 UTC, que son las 4:00 en Lima.
+  - **Base en la nube.**
+    - `08_db_scripts.sh` corre todos los scripts de `db/sql/` con el mismo filtro por marca que `db:reset:local` (el plan decía «001 a 007», pero ya hay hasta el 015).
+    - Cada script va en una transacción y queda anotado en `control.scripts_aplicados`: al volver a correrlo, solo aplica los nuevos.
+    - Se conecta por Cloud SQL Auth Proxy en el puerto 5433. Usa `psql` si lo tienes o, si no, el del contenedor `db` de docker compose, así no hace falta instalarlo en Windows.
+  - **Copiar tu configuración local (12.3).** Solo se copian distritos, fechas clave, temas vetados y preferencias: tablas que escribes tú y que no apuntan a ids de catálogo.
+    - Las otras tablas del plan (`marca`, `agente_config`, `reglas_estilo` y `voces`) ya vienen con sus valores iniciales. Además apuntan a agentes y proveedores cuyos ids cambian de una base a otra, y copiarlas fallaría. Lo que ajustaste ahí se repite en Ajustes, en el panel en la nube.
+    - El volcado pasa de una base a la otra sin dejar archivo.
+  - **Trabajos (13.1 y 13.6).**
+    - Son los 5 de Markana. Plan y rehacer tienen 2 GB, 2 CPU y 30 minutos. Publicar tiene 5 minutos y no reintenta.
+    - Cada trabajo recibe solo los secretos que usa, y solo si existen.
+    - `PUBLICAR_REAL=true` solo si ya está el secreto de Instagram; si no, sigue simulado.
+    - `sa-scheduler` tiene `run.invoker` sobre cada trabajo que lanza, no sobre todo el proyecto.
+  - **Imágenes.** La primera vez las construye Cloud Build con `infra/imagenes.yaml` y la cuenta `sa-cloudbuild`. El código sube a `gs://PROYECTO-cloudbuild`, que se borra a los 7 días: así `sa-cloudbuild` no toca los buckets de las marcas. `.gcloudignore` deja fuera todo lo que no usan los Dockerfiles.
+  - **Panel (13.2 y 13.3).** Se despliega con `--no-allow-unauthenticated --iap` y `IAP_AUDIENCE` con el número del proyecto. La cuenta de IAP recibe `run.invoker` sobre el panel. Solo tu correo tiene `iap.httpsResourceAccessor`. `CORREO_DUENO` se pide al correrlo: no va en el repositorio.
+  - **Horarios (13.5).** Son los mismos 4 del programador local, y una prueba los compara con `apps/programador/src/horarios.ts`.
+  - **`cloudbuild.yaml` (13.4).**
+    - El primer paso es `npm audit --omit=dev --audit-level=high` con la misma `node:26-slim` fijada por su huella. El plan decía `npm ci && npm audit`, pero la auditoría solo necesita el `package-lock.json`.
+    - Luego construye las dos imágenes desde la raíz, las sube y actualiza el panel y los 5 trabajos (corrección 7).
+    - Corre con `sa-cloudbuild`, que tiene `run.admin`, `artifactregistry.writer` y permiso de actuar solo como las cuentas de la agencia.
+  - **Referencias (13.7).** `14_referencias.sh` sube `markana_marca/{logos,referencias,patrones}` a `gs://PROYECTO-markana/marca/` y registra `referencias_marca.sql` una sola vez. Con `ENCENDER_VERTEX=1` pasa el interruptor de imagen y video a Vertex.
+  - **Lo que sigue en la consola (Chrome):** el activador de Cloud Build, la alerta `trabajo-fallido` (11.9), el presupuesto (11.2), la pantalla de consentimiento de IAP y la comparación de proveedores (13.8 y 13.9).
+  - **Pruebas (`test/infra.test.ts`, 15).** Usan un `gcloud` y un `psql` falsos que anotan cada llamada y lo que reciben por stdin. Comprueban:
+    - que crean lo del plan y que, al repetirlos, no vuelven a crear nada;
+    - que ninguna clave aparece en los argumentos;
+    - que los scripts SQL van en orden y por marca;
+    - que los trabajos tienen sus secretos y permisos, y el panel su IAP;
+    - que los horarios coinciden con el programador;
+    - el orden de `cloudbuild.yaml`.
+  - **Ensayo con un Postgres 16 real** (puerto 5434, haciendo de Cloud SQL), con `08_db_scripts.sh`:
+    - Aplicó los 31 scripts en las dos bases. La segunda vuelta no aplicó ninguno.
+    - `worker_markana` no puede conectarse a `consultora`, ni crear roles, ni leer `control`.
+    - `panel_markana` no puede borrar piezas (las pruebas del 12.4).
+  - Los scripts también pasan `bash -n` y `shellcheck`. Al probarlos apareció un error, ya corregido: en `07_secretos.sh`, `read -s` leía de la lista de secretos en vez del teclado. Ahora la lista va por el descriptor 3.
