@@ -5,7 +5,9 @@
 
 import { condicionPaquete, REDES_AUTOMATICAS } from "./paquetes";
 import type pg from "pg";
+import { faltaCalendarioDe } from "./contexto";
 import { gastoDelMes, tablaExiste } from "./gasto";
+import { fechaLima } from "./hora";
 
 export interface ProximaPieza {
   id: string;
@@ -16,7 +18,7 @@ export interface ProximaPieza {
 }
 
 export interface AvisoInicio {
-  tipo: "ejecucion_error" | "pieza_error" | "fecha_clave";
+  tipo: "ejecucion_error" | "pieza_error" | "fecha_clave" | "calendario";
   mensaje: string;
   fecha: string;
   enlace: string | null;
@@ -105,6 +107,11 @@ export async function datosInicio(pool: pg.Pool, marca: string, ahora: Date = ne
     fecha: new Date(a.fecha).toISOString(),
     enlace: a.enlace,
   }));
+  // HU-17 CA4: desde el 1 de diciembre, sin fechas del año siguiente.
+  const falta = hayFechas ? await faltaCalendarioDe(pool, fechaLima(ahora)) : null;
+  if (falta) {
+    listaAvisos.unshift({ tipo: "calendario", mensaje: `Carga el calendario de ${falta}`, fecha: fechaLima(ahora), enlace: `/${marca}/ajustes#calendario` });
+  }
   for (const f of fechas?.rows ?? []) {
     listaAvisos.push({ tipo: "fecha_clave", mensaje: f.nombre, fecha: f.fecha, enlace: null });
   }

@@ -6,6 +6,13 @@ export interface ReglasEstilo {
   maxHashtags: number;
   maxExclamaciones: number;
   frasesProhibidas: string[];
+  /** HU-19: temas activos de temas_vetados con sus palabras clave. Sin ellos, no se revisan. */
+  temasVetados?: TemaVetado[];
+}
+
+export interface TemaVetado {
+  tema: string;
+  palabras: string[];
 }
 
 /** Valores iniciales de CLAUDE.md, mientras no exista la tabla reglas_estilo (Paso 8). */
@@ -25,7 +32,7 @@ export const REGLAS_INICIALES: ReglasEstilo = {
 };
 
 export interface Fallo {
-  regla: 'emojis' | 'hashtags' | 'exclamaciones' | 'frase_prohibida' | 'hashtag_invalido';
+  regla: 'emojis' | 'hashtags' | 'exclamaciones' | 'frase_prohibida' | 'hashtag_invalido' | 'tema_vetado';
   mensaje: string;
 }
 
@@ -97,7 +104,23 @@ export function revisarTexto(texto: string, hashtags: string[], reglas: ReglasEs
     }
   }
 
+  for (const t of reglas.temasVetados ?? []) {
+    const palabra = t.palabras.find((p) => contieneFrase(completo, p));
+    if (palabra) fallos.push({ regla: 'tema_vetado', mensaje: `Toca un tema vetado (${t.tema}): "${palabra}".` });
+  }
+
   return fallos;
+}
+
+/** Temas vetados activos a partir de sus filas ({ tema, palabras, activo }). */
+export function temasDesdeFilas(filas: { tema?: unknown; palabras?: unknown; activo?: unknown }[]): TemaVetado[] {
+  return filas
+    .filter((f) => f.activo !== false && typeof f.tema === 'string')
+    .map((f) => ({
+      tema: String(f.tema),
+      palabras: Array.isArray(f.palabras) ? f.palabras.map(String).filter((p) => p.trim()) : [],
+    }))
+    .filter((t) => t.palabras.length > 0);
 }
 
 /**

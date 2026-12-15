@@ -1,13 +1,18 @@
 // Ajustes queda fuera del grupo (activa): se abre aunque la marca esté apagada (HU-34).
-// Medios (HU-29), Voces (HU-31), Estilo (HU-30) y Agentes y modelos (HU-28). La ficha de la
-// marca y las redes llegan en sus bloques.
+// Público (HU-16), Calendario (HU-17), Temas vetados (HU-19), Medios (HU-29), Voces (HU-31),
+// Estilo (HU-30) y Agentes y modelos (HU-28). La ficha de la marca y las redes llegan en sus bloques.
 
 import { notFound } from "next/navigation";
 import { AgentesYModelos } from "@/components/ajustes/agentes";
+import { Calendario } from "@/components/ajustes/calendario";
+import { Publico } from "@/components/ajustes/publico";
+import { TemasVetados } from "@/components/ajustes/temas-vetados";
 import { EstiloMarca } from "@/components/ajustes/estilo";
 import { Medios } from "@/components/ajustes/medios";
 import { Voces } from "@/components/ajustes/voces";
 import { listarAgentes } from "@/lib/agentes";
+import { listarDistritos, listarFechas, listarTemas } from "@/lib/contexto";
+import { fechaLima } from "@/lib/hora";
 import { db } from "@/lib/db";
 import { leerEstilo } from "@/lib/estilo";
 import { esMarca } from "@/lib/marcas";
@@ -15,6 +20,9 @@ import { listarMedios } from "@/lib/medios";
 import { listarVoces } from "@/lib/voces";
 
 const SECCIONES = [
+  { id: "publico", nombre: "Público" },
+  { id: "calendario", nombre: "Calendario" },
+  { id: "temas", nombre: "Temas vetados" },
   { id: "medios", nombre: "Medios" },
   { id: "voces", nombre: "Voces" },
   { id: "estilo", nombre: "Estilo" },
@@ -25,8 +33,12 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
   const { marca } = await params;
   if (!esMarca(marca)) notFound();
   const pool = db(marca);
-  const [{ agentes, modelos }, medios, estilo, voces] = await Promise.all([
+  const mes = fechaLima(new Date()).slice(0, 7);
+  const [anio, numMes] = mes.split("-").map(Number);
+  const finMes = `${mes}-${String(new Date(Date.UTC(anio, numMes, 0)).getUTCDate()).padStart(2, "0")}`;
+  const [{ agentes, modelos }, medios, estilo, voces, distritos, fechas, temas] = await Promise.all([
     listarAgentes(pool), listarMedios(pool), leerEstilo(pool), listarVoces(pool, marca),
+    listarDistritos(pool), listarFechas(pool, `${mes}-01`, finMes), listarTemas(pool),
   ]);
 
   return (
@@ -40,7 +52,16 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
           </a>
         ))}
       </nav>
-      <div id="medios" className="mt-8 scroll-mt-4">
+      <div id="publico" className="mt-8 scroll-mt-4">
+        <Publico marca={marca} inicial={distritos} />
+      </div>
+      <div id="calendario" className="mt-10 scroll-mt-4">
+        <Calendario marca={marca} mesInicial={mes} inicial={fechas} distritos={distritos} />
+      </div>
+      <div id="temas" className="mt-10 scroll-mt-4">
+        <TemasVetados marca={marca} inicial={temas} />
+      </div>
+      <div id="medios" className="mt-10 scroll-mt-4">
         <Medios marca={marca} medios={medios} />
       </div>
       <div id="voces" className="mt-10 scroll-mt-4">

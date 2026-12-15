@@ -3,7 +3,7 @@
 // reglas técnicas comunes; cualquier otro responde 409 ESTADO_INVALIDO. Cada transición hecha
 // desde el panel deja una fila en aprobaciones. `ahora` se recibe para poder probar con fechas fijas.
 
-import { reglasDesdeFilas, revisarTexto, separarHashtags, unirHashtags, type ReglasEstilo } from "@agencia/estilo";
+import { reglasDesdeFilas, revisarTexto, separarHashtags, temasDesdeFilas, unirHashtags, type ReglasEstilo } from "@agencia/estilo";
 import type pg from "pg";
 import { z } from "zod";
 import { avisoFormato, type Contexto, type RedExtra } from "./combinacion";
@@ -45,11 +45,17 @@ async function existe(db: pg.Pool | pg.PoolClient, tabla: string): Promise<boole
   return rows[0].existe;
 }
 
-/** reglas_estilo si ya existe (Paso 8); si no, los valores iniciales. Igual que el worker. */
+/**
+ * reglas_estilo si ya existe (Paso 8); si no, los valores iniciales. Más las palabras de los
+ * temas vetados activos (HU-19). Igual que el worker.
+ */
 export async function reglasEstilo(db: pg.Pool | pg.PoolClient): Promise<ReglasEstilo> {
-  if (!(await existe(db, "reglas_estilo"))) return reglasDesdeFilas([]);
-  const { rows } = await db.query("select to_jsonb(r) as f from reglas_estilo r");
-  return reglasDesdeFilas(rows.map((r) => r.f).filter((f) => f.activa !== false));
+  const base = (await existe(db, "reglas_estilo"))
+    ? reglasDesdeFilas((await db.query("select to_jsonb(r) as f from reglas_estilo r")).rows.map((r) => r.f).filter((f) => f.activa !== false))
+    : reglasDesdeFilas([]);
+  if (!(await existe(db, "temas_vetados"))) return base;
+  const { rows } = await db.query("select tema, palabras, activo from temas_vetados where activo");
+  return { ...base, temasVetados: temasDesdeFilas(rows) };
 }
 
 /** Fallos de estilo del texto guardado (los hashtags van al final del texto, D23). */

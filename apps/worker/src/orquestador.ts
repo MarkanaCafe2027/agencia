@@ -6,7 +6,7 @@
 
 import { extraerJson } from './json.js';
 import { llamarAgente } from './especialista.js';
-import { validarPlan, type Plan } from './piezas.js';
+import { validarPlan, type FechaObligatoria, type Plan } from './piezas.js';
 import type { Mensaje } from './ia.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 
@@ -38,6 +38,7 @@ export async function correrDirector(
   agentes: Map<string, ConfigAgente>,
   pedido: string,
   hoy: string,
+  fechas: FechaObligatoria[] = [],
 ): Promise<Plan> {
   const director = agentes.get('director');
   if (!director) throw new ErrorPlan('El Director no está activo en agente_config.');
@@ -82,7 +83,7 @@ export async function correrDirector(
       continue;
     }
 
-    const r = validarPlan(json, hoy);
+    const r = validarPlan(json, hoy, { fechas });
     if (r.ok) return r.plan;
     if (++invalidos >= 2) throw new ErrorPlan(`El Director devolvió un JSON inválido dos veces: ${r.error}`);
     mensajes.push({

@@ -41,6 +41,8 @@ function Tarjeta({ titulo, href, prueba, children }: { titulo: string; href: str
 
 const Numero = ({ valor }: { valor: number }) => <p className="text-4xl font-bold">{valor}</p>;
 
+const TITULO_AVISO: Record<string, string> = { fecha_clave: "Fecha clave", calendario: "Calendario" };
+
 export default async function Inicio({ params }: PageProps<"/[marca]/inicio">) {
   const { marca } = await params;
   if (!esMarca(marca)) notFound();
@@ -120,7 +122,7 @@ export default async function Inicio({ params }: PageProps<"/[marca]/inicio">) {
           <ul className="mt-2 divide-y divide-negro/15 rounded-xl border-2 border-negro" data-testid="avisos">
             {d.avisos.map((a, i) => (
               <li key={i} className="flex flex-wrap items-baseline gap-x-3 p-3 text-sm">
-                <span className="font-semibold">{a.tipo === "fecha_clave" ? "Fecha clave" : "Error"}</span>
+                <span className="font-semibold">{TITULO_AVISO[a.tipo] ?? "Error"}</span>
                 {a.enlace ? (
                   <Link href={a.enlace} className="underline">
                     {a.mensaje}
@@ -128,7 +130,7 @@ export default async function Inicio({ params }: PageProps<"/[marca]/inicio">) {
                 ) : (
                   <span>{a.mensaje}</span>
                 )}
-                <span className="ml-auto text-gris">{a.tipo === "fecha_clave" ? a.fecha : hora(a.fecha)}</span>
+                <span className="ml-auto text-gris">{a.tipo === "fecha_clave" || a.tipo === "calendario" ? a.fecha : hora(a.fecha)}</span>
               </li>
             ))}
           </ul>

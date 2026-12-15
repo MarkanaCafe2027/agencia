@@ -31,7 +31,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | `2fe5f42` (con D138, `63ec03f`) |
 | E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | `c691068` |
 | E4 | Cierre de la Fase E: verificador del «Listo cuando» | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `010_montaje_tiempo.sql`), un plan con `MEDIOS_MODO=simulado` y `npm run verificar:fase-e` | `a2dfea9` |
-| F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | (pendiente) |
+| F3a | Esquema del contexto y el feedback (Paso 9.1) y ver combinación, red y motivo de cada pieza (HU-07) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` (cambiaron el Director y el Estratega) y `docker compose build panel worker-markana` | `ff81fef` |
+| F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -56,6 +57,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `009_redes_plan.sql`), `docker compose build panel worker-markana` y generar un plan eligiendo solo algunas redes | E3c | Tú |
 | Cerrar la Fase E en tu computadora: `npm run db:reset:local`, `docker compose build worker-markana`, encender los 4 medios en Ajustes › Medios con `MEDIOS_MODO=simulado`, lanzar un plan (`docker compose exec worker-markana node dist/lanzar.js plan_semanal`) y correr `npm run verificar:fase-e` | E4 (D140) | Tú |
 | `npm run db:reset:local` (nuevo `011_contexto_y_feedback.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego abrir una pieza del plan y revisar sus etiquetas, el bloque «Por qué» y las pestañas de redes extra | F3a (D141) | Tú |
+| `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana`. Luego, en Ajustes: agregar tus distritos (Público), revisar el calendario y completar las palabras clave de «competidores mencionados por nombre» con los nombres reales | F3b (D142) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -469,3 +471,40 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Pruebas:** 177 de unidad, 249 de base y 116 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
   - **Datos de prueba del worker:** el plan de ejemplo ahora mezcla texto e imagen, solo texto y carrusel. Las pruebas de medios y montaje cuentan una pieza menos con medio y 3 imágenes más del carrusel.
 
+### F3b · Público, Calendario y Temas vetados
+
+- **D142. Ajustes › Público, Calendario y Temas vetados (F3b).** Son tres secciones nuevas al inicio de Ajustes, con su API. Las tres se abren aunque la marca esté apagada, como el resto de Ajustes.
+  - **`012_calendario_y_vetados.sql`** (corre en las dos bases):
+    - Llena las palabras clave de 4 de los 5 temas vetados de 011, por ejemplo «candidato», «elecciones», «accidente», «Alianza Lima» o «misa». «Competidores mencionados por nombre» queda sin palabras: los nombres los pones tú.
+    - Agrega una regla: una fecha `local` necesita su distrito.
+    - **Tendencias (HU-19 CA1):** un disparador revisa cada tendencia que se marca para usar. Si toca una palabra de un tema vetado activo, la deja sin usar y anota el motivo («Toca un tema vetado: política y elecciones.»). Así vale para cualquiera que escriba tendencias: el lector de F2, el panel o una carga a mano.
+  - **Público (HU-16):**
+    - Una tabla con prioridad en estrellas, latitud y longitud, notas e interruptor de activo.
+    - El buscador usa la lista fija de los 43 distritos de Lima y los 7 del Callao (`lib/distritos-lima.ts`). Sus coordenadas son aproximadas (el centro del distrito) y se pueden cambiar a mano.
+    - La columna de la base se llama `peso`, como en el plan. La API y la pantalla la llaman `prioridad`, como la historia.
+    - Errores: `COORDENADAS` (fuera del Perú), `PRIORIDAD`, `DISTRITO_REPETIDO` (409) y `DATOS_INVALIDOS`.
+    - Borrar un distrito que usa una fecha clave lo desactiva.
+  - **Sin distritos activos (HU-16 CA3):**
+    - Al generar el plan, la confirmación dice «Agrega al menos un distrito» y enlaza a Ajustes › Público.
+    - El worker le pasa al Director «Sin distritos activos: habla de Lima en general». Ese texto queda en el Registro, dentro de lo que recibió el Director.
+  - **Calendario (HU-17):**
+    - Tiene vista de mes y vista de lista. Cada tipo de fecha tiene un color del libro de marca y siempre lleva su palabra al lado. Al hacer clic en una fecha, se abre para editarla.
+    - «Repetir cada año» crea también la fecha del año siguiente; el 29 de febrero pasa al 28. Si esa fecha ya existe, la deja como está.
+    - Errores: `FECHA_INVALIDA`, `FECHA_REPETIDA` (409), `DISTRITO_OBLIGATORIO`, `TIPO_INVALIDO` y `RELEVANCIA`.
+    - El tipo `empresa` (D141) también se puede elegir.
+  - **Calendario del año siguiente (HU-17 CA4):** desde el 1 de diciembre, si no hay fechas del año siguiente, Inicio muestra «Carga el calendario de …» con enlace a Ajustes › Calendario.
+  - **Fechas en el plan (HU-17 CA3):**
+    - `{{fechas}}` trae las fechas de los próximos 14 días, con su tipo, relevancia, distrito e idea base. Las de distritos inactivos no van.
+    - Cada fecha de relevancia 5 que cae en la semana del plan (hoy y los 6 días siguientes) debe tener al menos una pieza con esa fecha en su contexto.
+    - El pedido al Director las nombra, y `validarPlan` devuelve el plan como inválido si falta alguna. La comparación no distingue mayúsculas ni tildes.
+  - **Distritos en el plan (HU-16 CA4):** `{{distritos}}` lista solo los activos, por prioridad («Miraflores · prioridad 5 · notas»). Antes leía una columna `prioridad` que no existe.
+  - **Temas vetados (HU-19):**
+    - Cada tema tiene un interruptor de activo y sus palabras clave separadas por comas. Se pueden agregar y quitar temas.
+    - Errores: `TEMA_INVALIDO` (de 3 a 120 caracteres) y `TEMA_REPETIDO` (409). Las palabras repetidas se guardan una sola vez.
+  - **Revisión de estilo con temas vetados (HU-19 CA2):**
+    - `packages/estilo` revisa también las palabras clave de los temas activos: palabra completa, sin distinguir mayúsculas ni tildes.
+    - El worker devuelve el texto al Copywriter con «Toca un tema vetado (política y elecciones): "candidato".» El panel lo muestra como alerta al revisar y al aprobar.
+    - La historia lo ubicaba en `src/estilo.ts`. Va en el paquete compartido para que el worker y el panel revisen igual (D23).
+  - **Un tema apagado (HU-19 CA3)** deja de ir en `{{temas_vetados}}` y deja de revisarse.
+  - **De paso:** al volver al mes inicial, el Calendario no recargaba sus fechas. Lo encontró la prueba de pantalla y quedó corregido.
+  - **Pruebas:** 180 de unidad, 270 de base y 122 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.

@@ -3,7 +3,7 @@
 // el Paso 8, voces en el 8, distritos y demás en el 9) se leen solo si ya existen.
 
 import type { Pool } from 'pg';
-import { reglasDesdeFilas, type ReglasEstilo } from '@agencia/estilo';
+import { reglasDesdeFilas, temasDesdeFilas, type ReglasEstilo } from '@agencia/estilo';
 import { MARCADORES, marcadoresEn, type Marcador } from './marcadores.js';
 import { mediosEncendidos, opcionesMediosDesdeEntorno, textoMedios } from './medios/index.js';
 import type { ConfigAgente, Dependencias, ModeloIA } from './tipos.js';
@@ -59,8 +59,42 @@ function lista(filas: Record<string, unknown>[], campos: string[]): string {
     .join('\n');
 }
 
+/** reglas_estilo más las palabras de los temas vetados activos (HU-19). */
 export async function cargarReglasEstilo(db: Pool): Promise<ReglasEstilo> {
-  return reglasDesdeFilas(await filasDe(db, 'reglas_estilo', 500));
+  const reglas = reglasDesdeFilas(await filasDe(db, 'reglas_estilo', 500));
+  return { ...reglas, temasVetados: temasDesdeFilas(await filasDe(db, 'temas_vetados', 500)) };
+}
+
+/** HU-16: los distritos activos por prioridad. Sin ninguno, la ciudad en general (CA3). */
+export async function textoDistritos(db: Pool, ciudad: string): Promise<string> {
+  if (!(await tablaLegible(db, 'distritos_objetivo'))) return SIN_DATOS;
+  const { rows } = await db.query(
+    `select nombre, peso, notas from distritos_objetivo where activo order by peso desc, nombre`,
+  );
+  if (!rows.length) {
+    return `Sin distritos activos: habla de ${ciudad} en general, sin nombrar distritos (el dueño puede agregarlos en Ajustes › Público).`;
+  }
+  return rows.map((d) => `- ${d.nombre} · prioridad ${d.peso}${d.notas ? ` · ${d.notas}` : ''}`).join('\n');
+}
+
+/** HU-17: las fechas clave de los próximos 14 días, con su tipo, distrito e idea base. */
+export async function textoFechas(db: Pool, hoy: string): Promise<string> {
+  if (!(await tablaLegible(db, 'fechas_clave'))) return SIN_DATOS;
+  const { rows } = await db.query(
+    `select f.fecha::text as fecha, f.nombre, f.tipo, f.relevancia, f.idea_base, d.nombre as distrito
+       from fechas_clave f left join distritos_objetivo d on d.id = f.distrito_id
+      where f.fecha between $1::date and $1::date + 14 and (f.distrito_id is null or d.activo)
+      order by f.fecha, f.relevancia desc, f.nombre`,
+    [hoy],
+  );
+  if (!rows.length) return '(no hay fechas clave en los próximos 14 días)';
+  return rows
+    .map((f) =>
+      [`- ${f.fecha} · ${f.nombre}`, f.tipo, `relevancia ${f.relevancia}`, f.distrito && `en ${f.distrito}`, f.idea_base]
+        .filter(Boolean)
+        .join(' · '),
+    )
+    .join('\n');
 }
 
 function productosTexto(productos: unknown): string {
@@ -102,15 +136,11 @@ export async function cargarValores(
   );
 
   const hoy = fechaLima(deps.ahora());
-  const hasta14 = sumarDias(hoy, 14);
-  const fechas = (await filasDe(db, 'fechas_clave', 500)).filter((f) => {
-    const d = String(f.fecha ?? '');
-    return !d || (d >= hoy && d <= hasta14);
-  });
+  const ciudad: string = r.ciudad ?? 'Lima';
 
   const valores: ValoresMarcadores = {
     marca: marca.nombre,
-    ciudad: r.ciudad ?? 'Lima',
+    ciudad,
     propuesta: marca.propuesta ?? SIN_DATOS,
     publico: marca.publico ?? SIN_DATOS,
     tono: marca.tono ?? SIN_DATOS,
@@ -132,13 +162,13 @@ export async function cargarValores(
     reporte_analista: reportes[0]?.salida ?? '(sin reporte todavía)',
     semana: `del ${hoy} al ${sumarDias(hoy, 6)}`,
     brief: deps.variables.BRIEF?.trim() || '(sin brief esta semana)',
-    distritos: lista(await filasDe(db, 'distritos_objetivo'), ['nombre', 'prioridad', 'notas']),
-    fechas: lista(fechas, ['fecha', 'nombre', 'relevancia', 'notas']),
+    distritos: await textoDistritos(db, ciudad),
+    fechas: await textoFechas(db, hoy),
     tendencias: lista(
       (await filasDe(db, 'tendencias', 200)).filter((t) => t.usar !== false),
       ['tema', 'fuente', 'relevancia', 'motivo'],
     ),
-    temas_vetados: lista(await filasDe(db, 'temas_vetados'), ['tema']),
+    temas_vetados: lista(await filasDe(db, 'temas_vetados'), ['tema']), // solo los activos (HU-19 CA3)
     preferencias: lista(await filasDe(db, 'preferencias_marca'), ['texto', 'preferencia', 'regla']),
     feedback: deps.variables.FEEDBACK?.trim() || '',
   };

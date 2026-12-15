@@ -100,6 +100,14 @@ describe('validarPlan', () => {
   it('acepta linkedin como red', () => {
     expect(validarPlan(plan([1, 2, 3, 4, 5].map((n) => pieza(n, { red: 'linkedin' }))), HOY).ok).toBe(true);
   });
+  it('HU-17 CA3: una fecha de relevancia 5 necesita una pieza con esa fecha en su contexto', () => {
+    const piezas = [1, 2, 3, 4, 5].map((n) => pieza(n));
+    const fechas = [{ fecha: '2026-12-17', nombre: 'Día del Café' }];
+    const r = validarPlan(plan(piezas), HOY, { fechas });
+    expect(!r.ok && r.error).toMatch(/faltan piezas para estas fechas de relevancia 5: Día del Café \(2026-12-17\)/);
+    piezas[0] = pieza(1, { contexto: { tipo: 'fecha', referencia: 'día del cafe', distritos: [] } });
+    expect(validarPlan(plan(piezas), HOY, { fechas }).ok).toBe(true);
+  });
   it('HU-07 CA2: rechaza un plan con menos de 3 combinaciones distintas', () => {
     const r = validarPlan(plan([0, 1, 2, 4, 3].map((n) => pieza(n))), HOY);
     expect(r).toMatchObject({ ok: false });

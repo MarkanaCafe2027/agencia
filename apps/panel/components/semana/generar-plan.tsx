@@ -14,7 +14,18 @@ export const CONFIRMAR_PLAN =
 
 const sugeridas = (redes: RedPlan[]) => redes.filter((r) => r.sugerida).map((r) => r.red);
 
-export function GenerarPlan({ marca, enCurso, redes }: { marca: string; enCurso: boolean; redes: RedPlan[] }) {
+export function GenerarPlan({
+  marca,
+  enCurso,
+  redes,
+  sinDistritos = false,
+}: {
+  marca: string;
+  enCurso: boolean;
+  redes: RedPlan[];
+  /** HU-16 CA3: sin distritos activos, el plan habla de Lima en general. */
+  sinDistritos?: boolean;
+}) {
   const router = useRouter();
   const [preguntando, setPreguntando] = useState(false);
   const [lanzado, setLanzado] = useState(false);
@@ -55,6 +66,15 @@ export function GenerarPlan({ marca, enCurso, redes }: { marca: string; enCurso:
       {preguntando && (
         <div role="dialog" aria-modal="false" aria-label="Confirmar" className="w-full rounded-xl border-2 border-negro bg-white p-3 text-sm">
           <p>{CONFIRMAR_PLAN}.</p>
+          {sinDistritos && (
+            <p role="note" data-testid="aviso-distritos" className="mt-2 rounded-lg bg-menta-claro p-2">
+              <span className="font-semibold">Agrega al menos un distrito</span> en{" "}
+              <a href={`/${marca}/ajustes#publico`} className="underline">
+                Ajustes › Público
+              </a>
+              . Sin distritos, el plan habla de Lima en general.
+            </p>
+          )}
           <fieldset className="mt-3" data-testid="redes-plan">
             <legend className="font-semibold">¿Para qué redes?</legend>
             {redes.length === 0 ? (

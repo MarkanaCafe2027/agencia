@@ -9,7 +9,7 @@ import { extraerJson } from './json.js';
 import { ErrorPlan, correrDirector } from './orquestador.js';
 import { COMBINACIONES_VIDEO, mediosEncendidos, opcionesMediosDesdeEntorno } from './medios/index.js';
 import { generarMediosDePiezas, soloUuids } from './medios/piezas.js';
-import { esquemaCopy, esquemaPieza, fallosDeEstilo, fallosDePieza, type Pieza } from './piezas.js';
+import { esquemaCopy, esquemaPieza, fallosDeEstilo, fallosDePieza, type FechaObligatoria, type Pieza } from './piezas.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 import type { ReglasEstilo } from '@agencia/estilo';
 
@@ -130,6 +130,20 @@ export async function corregirPieza(
   return { fallos };
 }
 
+/** HU-17 CA3: las fechas de relevancia 5 que caen en la semana del plan (hoy y 6 días más). */
+export async function fechasObligatorias(deps: Dependencias, hoy: string): Promise<FechaObligatoria[]> {
+  const { rows: existe } = await deps.db.query(`select to_regclass('public.fechas_clave') is not null as ok`);
+  if (!existe[0].ok) return [];
+  const { rows } = await deps.db.query(
+    `select f.fecha::text as fecha, f.nombre
+       from fechas_clave f left join distritos_objetivo d on d.id = f.distrito_id
+      where f.relevancia = 5 and f.fecha between $1::date and $1::date + 6 and (f.distrito_id is null or d.activo)
+      order by f.fecha, f.nombre`,
+    [hoy],
+  );
+  return rows;
+}
+
 /** Devuelve al Copywriter un texto que no cumple las reglas, hasta 2 veces. null si sigue fallando. */
 export async function corregirEstilo<T extends Pick<Pieza, 'red' | 'texto' | 'hashtags'>>(
   deps: Dependencias,
@@ -240,11 +254,17 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     agentes = await cargarAgentes(deps.db, recargado.valores);
 
     const hoy = fechaLima(deps.ahora());
+    const obligatorias = await fechasObligatorias(deps, hoy);
     const pedido =
       `Arma el plan de publicaciones de ${recargado.valores.semana}. ` +
       `Entre 5 y 10 piezas, con fechas de ${hoy} en adelante y como máximo 7 días después. ` +
-      `Esta semana solo para estas redes: ${textoRedes(redes, sugerencia)}.`;
-    const plan = await correrDirector(deps, ejecucionId, agentes, pedido, hoy);
+      `Esta semana solo para estas redes: ${textoRedes(redes, sugerencia)}.` +
+      (obligatorias.length
+        ? ` Estas fechas de relevancia 5 necesitan al menos una pieza con la fecha en su contexto: ${obligatorias
+            .map((f) => `${f.nombre} (${f.fecha})`)
+            .join(', ')}.`
+        : '');
+    const plan = await correrDirector(deps, ejecucionId, agentes, pedido, hoy, obligatorias);
 
     const listas: Pieza[] = [];
     const descartadas: string[] = [];

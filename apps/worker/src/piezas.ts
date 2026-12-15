@@ -54,11 +54,24 @@ export type ResultadoValidacion = { ok: true; plan: Plan } | { ok: false; error:
 /** HU-07 CA2: un plan mezcla al menos 3 combinaciones distintas. */
 export const MIN_COMBINACIONES = 3;
 
+/** Una fecha clave de relevancia 5 que cae en la semana del plan (HU-17 CA3). */
+export interface FechaObligatoria {
+  fecha: string;
+  nombre: string;
+}
+
+const comparable = (t: string) => t.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '').trim();
+
 /**
- * Valida el plan, que cada pieza caiga entre hoy y los 7 días siguientes (hora de Lima) y que
- * mezcle al menos `minimoCombinaciones` combinaciones (HU-07 CA2).
+ * Valida el plan, que cada pieza caiga entre hoy y los 7 días siguientes (hora de Lima), que
+ * mezcle al menos `minimoCombinaciones` combinaciones (HU-07 CA2) y que cada fecha de relevancia 5
+ * de la semana tenga una pieza con esa fecha en su contexto (HU-17 CA3).
  */
-export function validarPlan(json: unknown, hoy: string, minimoCombinaciones = MIN_COMBINACIONES): ResultadoValidacion {
+export function validarPlan(
+  json: unknown,
+  hoy: string,
+  { minimoCombinaciones = MIN_COMBINACIONES, fechas = [] }: { minimoCombinaciones?: number; fechas?: FechaObligatoria[] } = {},
+): ResultadoValidacion {
   const r = esquemaPlan.safeParse(json);
   if (!r.success) {
     const error = r.error.issues.map((i) => `${i.path.join('.') || '(raíz)'}: ${i.message}`).join('; ');
@@ -79,6 +92,20 @@ export function validarPlan(json: unknown, hoy: string, minimoCombinaciones = MI
     return {
       ok: false,
       error: `el plan usa ${distintas.size} combinación(es) (${[...distintas].join(', ')}); mezcla al menos ${minimoCombinaciones} distintas`,
+    };
+  }
+  const faltan = fechas.filter(
+    (f) =>
+      !r.data.piezas.some(
+        (p) => p.contexto?.tipo === 'fecha' && comparable(p.contexto.referencia).includes(comparable(f.nombre)),
+      ),
+  );
+  if (faltan.length) {
+    return {
+      ok: false,
+      error: `faltan piezas para estas fechas de relevancia 5: ${faltan
+        .map((f) => `${f.nombre} (${f.fecha})`)
+        .join(', ')}. Cada una necesita al menos una pieza con contexto {"tipo": "fecha", "referencia": "<nombre de la fecha>"}`,
     };
   }
   return { ok: true, plan: r.data };

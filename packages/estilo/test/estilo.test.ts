@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REGLAS_INICIALES, contarEmojis, reglasDesdeFilas, revisarTexto, separarHashtags, unirHashtags } from '../src/index.ts';
+import { REGLAS_INICIALES, contarEmojis, reglasDesdeFilas, revisarTexto, temasDesdeFilas, separarHashtags, unirHashtags } from '../src/index.ts';
 
 const reglas = REGLAS_INICIALES;
 
@@ -78,5 +78,25 @@ describe('reglas y hashtags compartidos con el panel', () => {
     expect(separarHashtags('Sin hashtags.')).toEqual({ cuerpo: 'Sin hashtags.', hashtags: [] });
     expect(separarHashtags('Un #hashtag dentro.')).toEqual({ cuerpo: 'Un #hashtag dentro.', hashtags: [] });
     expect(unirHashtags('Hola.', [])).toBe('Hola.');
+  });
+});
+
+describe('temas vetados (HU-19)', () => {
+  const temas = temasDesdeFilas([
+    { tema: 'política y elecciones', palabras: ['candidato', 'elecciones'], activo: true },
+    { tema: 'fútbol', palabras: ['Alianza Lima'], activo: false },
+    { tema: 'sin palabras', palabras: [], activo: true },
+  ]);
+  const reglas = { ...REGLAS_INICIALES, temasVetados: temas };
+
+  it('solo quedan los activos con palabras', () => {
+    expect(temas).toEqual([{ tema: 'política y elecciones', palabras: ['candidato', 'elecciones'] }]);
+  });
+  it('marca la palabra clave sin importar mayúsculas ni tildes, y solo palabras completas', () => {
+    expect(revisarTexto('Café para ver al CANDIDATO.', [], reglas)).toEqual([
+      { regla: 'tema_vetado', mensaje: 'Toca un tema vetado (política y elecciones): "candidato".' },
+    ]);
+    expect(revisarTexto('Las candidatas a reina del barrio.', [], reglas)).toEqual([]);
+    expect(revisarTexto('Vamos a Alianza Lima.', [], reglas)).toEqual([]);
   });
 });
