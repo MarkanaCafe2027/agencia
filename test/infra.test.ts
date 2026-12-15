@@ -104,6 +104,14 @@ function correr(
 const crea = (llamadas: string[]) => llamadas.filter((l) => / create( |$)/.test(l));
 
 describe('scripts de infra/', () => {
+  it('config.sh ordena como C (D153): los scripts SQL salen en el mismo orden con cualquier configuración regional', () => {
+    const r = spawnSync('bash', ['-c', `source ${join(INFRA, 'config.sh')}; echo "$LC_ALL"; printf '%s\\n' 005_medios_permisos_markana.sql 005_medios.sql | sort`], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, PROYECTO: 'p', LC_ALL: 'es_PE.UTF-8' },
+    });
+    expect(r.stdout.split('\n').filter(Boolean)).toEqual(['C', '005_medios.sql', '005_medios_permisos_markana.sql']);
+  });
+
   it('todos pasan bash -n y usan config.sh', () => {
     expect(SCRIPTS.length).toBeGreaterThanOrEqual(16);
     for (const f of SCRIPTS) {
@@ -197,8 +205,10 @@ describe('scripts de infra/', () => {
       expect(r.llamadas.some((l) => l.split(' ').includes(v))).toBe(false);
       expect(r.psql).not.toContain(v);
     }
-    expect(r.sql).toContain("alter role worker_markana with login nosuperuser nocreatedb nocreaterole password 'wm';");
-    expect(r.sql).toContain("alter role panel_consultora with login nosuperuser nocreatedb nocreaterole password 'pc';");
+    expect(r.sql).toContain("alter role worker_markana with login nocreatedb nocreaterole password 'wm';");
+    expect(r.sql).toContain("alter role panel_consultora with login nocreatedb nocreaterole password 'pc';");
+    // En Cloud SQL, postgres no puede usar «nosuperuser» (D153).
+    expect(r.sql).not.toContain('superuser');
     expect(crea(r.llamadas).map((l) => l.split(' ')[4])).toEqual(['markana-db-worker', 'markana-db-panel', 'consultora-db-worker', 'consultora-db-panel']);
     const lector = (s: string) => /serviceAccount:([^@]+)/.exec(r.llamadas.find((l) => l.includes(`add-iam-policy-binding ${s} `))!)![1];
     expect(lector('markana-db-worker')).toBe('sa-worker-markana');
@@ -269,6 +279,11 @@ describe('scripts de infra/', () => {
     const h = r.llamadas.filter((l) => l.includes('scheduler jobs create http'));
     expect(h.map((l) => l.split(' ')[6])).toEqual(['markana-plan-lunes', 'markana-metricas-diarias', 'markana-publicar', 'markana-tendencias-domingo']);
     for (const l of h) expect(l).toMatch(/--time-zone=America\/Lima .*--oauth-service-account-email=sa-scheduler@p\.iam\.gserviceaccount\.com/);
+    // Cloud Scheduler no existe en Santiago: vive en São Paulo y llama a los trabajos de Santiago (D153).
+    for (const l of h) {
+      expect(l).toMatch(/--location=southamerica-east1 /);
+      expect(l).toMatch(/--uri=https:\/\/run\.googleapis\.com\/v2\/projects\/p\/locations\/southamerica-west1\/jobs\/markana-/);
+    }
     const { HORARIOS } = await import('../apps/programador/src/horarios.js');
     const horarios = Object.fromEntries(HORARIOS.map((x: { tarea: string; cron: string }) => [x.tarea, x.cron]));
     expect(h[0]).toContain(`--schedule=${horarios.plan_semanal}`);

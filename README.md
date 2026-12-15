@@ -125,7 +125,7 @@ Los scripts de `infra/` crean todo en Google Cloud. Córrelos desde la raíz del
 | `99_verificar.sh` | 11 | «Listo cuando» del Paso 11 |
 | `10_jobs.sh` | 13.1, 13.6 | Los 5 trabajos de Markana (construye las imágenes la primera vez) |
 | `11_panel.sh` | 13.2, 13.3 | Panel privado con IAP, solo para tu correo |
-| `12_scheduler.sh` | 13.5, 13.6 | Los 4 horarios en hora de Lima |
+| `12_scheduler.sh` | 13.5, 13.6 | Los 4 horarios en hora de Lima. Viven en São Paulo (`REGION_PROGRAMADOR`): Cloud Scheduler no existe en Santiago (D153) |
 | `13_verificar.sh` | 13 | «Listo cuando» de 13.1 a 13.6 |
 | `14_referencias.sh` | 13.7 | Sube el libro de marca al bucket y registra las referencias |
 | `15_rehacer_secretos.sh` | — | Borra y vuelve a crear secretos de servicios externos malogrados, por nombre: `bash infra/15_rehacer_secretos.sh markana-facebook markana-flux-key` (D151) |

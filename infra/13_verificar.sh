@@ -19,7 +19,7 @@ grep -q "jobsExecutorWithOverrides" <<< "$pol" && grep -q "sa-panel@" <<< "$pol"
 
 paso "Horarios"
 for h in markana-plan-lunes markana-metricas-diarias markana-publicar markana-tendencias-domingo; do
-  zona=$(g scheduler jobs describe "$h" --location="$REGION" --format='value(timeZone)' 2>/dev/null)
+  zona=$(g scheduler jobs describe "$h" --location="$REGION_PROGRAMADOR" --format='value(timeZone)' 2>/dev/null)
   [ "$zona" = America/Lima ] && si "$h (America/Lima)" || no "$h ${zona:+en $zona}"
 done
 

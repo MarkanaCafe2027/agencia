@@ -23,7 +23,7 @@ paso "14.1: trabajos creados y sin programaciones"
 for t in plan metricas publicar; do
   existe run jobs describe "$M-$t" --region="$REGION" && si "$M-$t existe" || no "falta el trabajo $M-$t (corre 20_consultora.sh)"
 done
-progs=$(g scheduler jobs list --location="$REGION" --format='value(name)' 2>/dev/null | grep -c "$M")
+progs=$(g scheduler jobs list --location="$REGION_PROGRAMADOR" --format='value(name)' 2>/dev/null | grep -c "$M")
 [ "$progs" = 0 ] && si "Cloud Scheduler no tiene nada de la consultora" || no "Cloud Scheduler tiene $progs programaciones de la consultora"
 
 paso "Prueba 1: consultora-plan falla o no crea nada en markana"

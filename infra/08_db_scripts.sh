@@ -24,11 +24,13 @@ for m in $MARCAS; do
       continue
     fi
     pedir_clave clave "Clave de $usuario"
+    # Sin «nosuperuser»: en Cloud SQL postgres no es superusuario y no puede usarlo (D153). Un rol
+    # nuevo nace sin superusuario y postgres no podría dárselo.
     psql_nube postgres <<SQL
 do \$\$ begin
   if not exists (select from pg_roles where rolname = '$usuario') then create role $usuario login; end if;
 end \$\$;
-alter role $usuario with login nosuperuser nocreatedb nocreaterole password $(sql_texto "$clave");
+alter role $usuario with login nocreatedb nocreaterole password $(sql_texto "$clave");
 SQL
     # La clave acaba de cambiar en la base: el secreto la guarda siempre, aunque ya existiera
     # (por ejemplo, con el relleno de 20_consultora.sh).

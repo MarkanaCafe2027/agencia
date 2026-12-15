@@ -11,12 +11,18 @@
 #     `read -s` y viajan por la entrada estándar (stdin).
 
 set -euo pipefail
+# Orden y textos como en C (D153): con otra configuración regional, bash ordenaba distinto los
+# scripts de db/sql/ (por ejemplo, «005_medios.sql» y «005_medios_permisos_…»).
+export LC_ALL=C
 
 : "${PROYECTO:?Falta PROYECTO: corre así  PROYECTO=tu-id-de-proyecto bash $0}"
 REGION="${REGION:-southamerica-west1}"
 INSTANCIA="${INSTANCIA:-agencia-db}"
 CONEXION_SQL="$PROYECTO:$REGION:$INSTANCIA"
 REPO="$REGION-docker.pkg.dev/$PROYECTO/agencia"
+# Cloud Scheduler no existe en southamerica-west1 (Santiago): los horarios van en São Paulo y
+# llaman a los trabajos de REGION. La hora sigue siendo la de Lima (D153).
+REGION_PROGRAMADOR="${REGION_PROGRAMADOR:-southamerica-east1}"
 # Solo Markana está activa; la consultora se prepara apagada (Paso 14). MARCAS_ACTIVAS acepta
 # comas o espacios (markana,consultora); aquí queda con espacios y el panel la recibe con comas.
 MARCAS="markana consultora"

@@ -71,7 +71,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
 | G2: `docker compose build --no-cache` (aquí npm no puede bajar paquetes dentro de la construcción y Debian no está en la red permitida) y `trivy image --severity HIGH,CRITICAL --ignore-unfixed` de `agencia-worker-markana`, `agencia-panel` y `agencia-programador`: sin altas ni críticas con arreglo. Marcar en la pestaña Historias de usuario los criterios de prioridad Alta que ya pasan (10.2) | G2 (D147) | Tú |
 | H2-H3: con el proyecto creado (H1), correr `infra/01` a `09`, `99_verificar.sh`, `10` a `12`, `13_verificar.sh` y `14_referencias.sh` (README, sección «Nube»). Escribir las claves cuando las pidan. En la consola: el activador de Cloud Build sobre `main` con la cuenta `sa-cloudbuild` (13.4), la alerta `trabajo-fallido` (11.9) y la pantalla de consentimiento de IAP si la pide (13.3) | H2-H3 (D148, D149) | Tú + Chrome |
-| I1: en la nube, después de H2-H3, `PROYECTO=… bash infra/20_consultora.sh`, otra vez `11_panel.sh` (para que el panel reciba `MARCAS_ACTIVAS=markana`) y `21_aislamiento.sh`. La prueba 3 necesita que tu cuenta pueda actuar como `sa-worker-markana` (el script da el comando si falta). En local: `docker compose build panel worker-markana` y revisar Ajustes › Marca y Redes en la consultora | I1 (D150) | Tú |
+| H2-H4 e I1 en la nube: hechos el 2026-12-15 con Claude for Chrome (D152, D153). Falta: verificación en dos pasos de tu cuenta de Google, cargar distritos, fechas y temas vetados en Ajustes del panel en la nube, `IG_USER_ID` y `FB_PAGE_ID` para publicar de verdad (`10_jobs.sh`), y la comparación de proveedores (13.8 y 13.9) | H2-H4, I1 | Tú + Chrome |
+| (Hecho, ver la fila de arriba) I1: en la nube, después de H2-H3, `PROYECTO=… bash infra/20_consultora.sh`, otra vez `11_panel.sh` (para que el panel reciba `MARCAS_ACTIVAS=markana`) y `21_aislamiento.sh`. La prueba 3 necesita que tu cuenta pueda actuar como `sa-worker-markana` (el script da el comando si falta). En local: `docker compose build panel worker-markana` y revisar Ajustes › Marca y Redes en la consultora | I1 (D150) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -768,3 +769,14 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - `markana_marca/` se sube a Cloud Shell como zip, porque no está en Git (D01).
     - El repositorio lo clona el dueño con su token de GitHub.
   - Orden: 01 a 08, 99, 10, 20, 11, 12, 13, 14 y 21. `20` va antes de `11`, así el panel ya encuentra `consultora-db-panel`.
+
+- **D153. Arreglos de la primera corrida en la nube (Claude for Chrome en Cloud Shell, 15 de diciembre).** Todos los scripts terminaron sin ✗: «Paso 11 listo», «Paso 13 listo» y «Paso 14 listo». El panel quedó privado con IAP. Hubo tres problemas, que Chrome arregló en Cloud Shell y ahora están en el repositorio:
+  - **`nosuperuser` en `08_db_scripts.sh`.** En Cloud SQL, `postgres` no es superusuario y no puede usar ese atributo. Se quitó: un rol nuevo nace sin superusuario y `postgres` tampoco podría dárselo. `nocreatedb` y `nocreaterole` siguen. El ensayo local de D149 no lo detectó porque ahí `postgres` sí es superusuario.
+  - **Orden de los scripts SQL.** Con la configuración regional de Cloud Shell, bash ordenaba `005_medios.sql` después de `005_medios_permisos_*.sql`. `config.sh` ahora exporta `LC_ALL=C`, el mismo orden que `db:reset:local`. Hay una prueba que lo comprueba con `es_PE.UTF-8`.
+  - **Cloud Scheduler no existe en `southamerica-west1` (Santiago).** Los horarios van en `REGION_PROGRAMADOR`, por defecto `southamerica-east1` (São Paulo), y llaman a los trabajos de Santiago. La hora sigue siendo la de Lima. `13_verificar.sh` y `21_aislamiento.sh` los buscan en esa región.
+  - Otros resultados:
+    - `PUBLICAR_REAL=false` hasta tener `IG_USER_ID` y `FB_PAGE_ID`; luego, `10_jobs.sh` con esos valores.
+    - La pantalla de consentimiento de IAP no hizo falta.
+    - El activador `desplegar-main` está creado y no se ejecutó.
+    - La comparación de proveedores (13.8 y 13.9) sigue pendiente.
+
