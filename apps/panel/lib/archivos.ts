@@ -12,6 +12,9 @@ const TIPOS: Record<string, string> = {
   webp: "image/webp",
   mp4: "video/mp4",
   mov: "video/quicktime",
+  vtt: "text/vtt; charset=utf-8",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
 };
 
 export function extensionDe(ruta: string): string {
@@ -21,6 +24,10 @@ export function extensionDe(ruta: string): string {
 
 export function tipoDe(ruta: string): string {
   return TIPOS[extensionDe(ruta)] ?? "application/octet-stream";
+}
+
+export function esAudio(ruta: string | null): boolean {
+  return !!ruta && tipoDe(ruta).startsWith("audio/");
 }
 
 export function esVideo(ruta: string | null): boolean {

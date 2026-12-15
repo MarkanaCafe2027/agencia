@@ -22,5 +22,5 @@ describe('skills:cargar', () => {
     const segunda = cargar();
     expect(segunda).toMatch(/markana: 0 versiones nuevas, 10 sin cambios/);
     expect(segunda).toMatch(/consultora: 0 versiones nuevas, 10 sin cambios/);
-  });
+  }, 30_000); // reinicia la base entera: con 7 scripts pasa de los 5 s por defecto
 });

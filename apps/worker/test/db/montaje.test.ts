@@ -18,6 +18,8 @@ import { clipConAcercamiento, duracion } from '../../src/medios/ffmpeg.ts';
 import type { GeneradorMedios } from '../../src/medios/index.ts';
 import { generarMediosDePiezas, type PiezaParaMedios } from '../../src/medios/piezas.ts';
 import { planSemanal } from '../../src/plan-semanal.ts';
+import { rehacerMontaje } from '../../src/montaje.ts';
+import { muestraDeVoz } from '../../src/muestra-voz.ts';
 import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, directorNormal, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
@@ -36,7 +38,8 @@ beforeEach(async () => {
                                          when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
   await admin.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'),
-                       voz_id = case clave when 'narradora' then 'VOZ_1' when 'barista' then 'VOZ_2' else 'VOZ_3' end, activa = true`);
+                       voz_id = case clave when 'narradora' then 'VOZ_1' when 'barista' then 'VOZ_2' else 'VOZ_3' end, activa = true,
+                       muestra_firma = null, muestra_archivo = null, muestra_estado = null, muestra_error = null`);
 });
 afterAll(async () => {
   await worker.end();
@@ -291,4 +294,96 @@ describe('voz real: presupuesto, respaldo y proveedor de cada voz', () => {
     expect(await duracion(bytes)).toBeLessThanOrEqual(15.05);
     expect(Math.abs((await lufsDe(bytes)) + 14)).toBeLessThanOrEqual(1);
   }, 90_000);
+});
+
+describe('E3b: rehacer partes del video y muestras de voz', () => {
+  /** Un reel en borrador ya montado en simulado, como lo deja el plan. */
+  async function reelMontado(almacen: Almacen) {
+    const arte = { formato: '9:16', prompts: [{ prompt: 'Hands pouring a frappe' }, { prompt: 'Latte art in a paper cup' }] };
+    const [r] = await filas(
+      `insert into piezas (cuenta_social_id, formato, idea, texto, programada_para, guion_video, prompt_imagen)
+       select id, 'reel', 'Frappés para tu evento', 'Texto', $1::timestamptz + interval '1 day', $2, $3 from cuentas_sociales where red = 'instagram' returning id`,
+      [AHORA, JSON.stringify({ guion: GUION, audio: AUDIO, montaje: {} }), JSON.stringify(arte)],
+    );
+    const p: PiezaParaMedios = { id: r.id, formato: 'reel', combinacion: 'solo_video', modo_fuente: 'libro_marca', referencias: [], arte, guion: GUION, audio: AUDIO, montaje: {} };
+    const [m] = await generarMediosDePiezas({ ...deps(worker, new IAGrabada({})), almacen, medios: { modo: 'simulado' } }, [p], 'Markana Café');
+    expect(m.estado).toBe('ok');
+    return r.id as string;
+  }
+
+  const ultimoEdl = async (id: string) =>
+    (await filas(`select origen, edl, archivo_final from montajes where pieza_id = $1 order by creado_en desc limit 1`, [id]))[0];
+  const voces = (edl: any) => edl.pistas_audio.filter((a: any) => a.tipo === 'voz');
+  const musica = (edl: any) => edl.pistas_audio.find((a: any) => a.tipo === 'musica')?.archivo;
+  const rehacer = (id: string, parte: string, almacen: Almacen) =>
+    rehacerMontaje({ ...deps(worker, new IAGrabada({}), { PIEZA_ID: id, PARTE: parte }), almacen, medios: { modo: 'simulado' } });
+
+  it('«Otra voz»: cada línea pasa a la voz siguiente del catálogo y la música se conserva', async () => {
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    const antes = await ultimoEdl(id);
+    expect(voces(antes.edl).map((v: any) => v.voz)).toEqual(['narradora', 'barista']);
+
+    const r = await rehacer(id, 'voz', almacen);
+    expect(r).toMatchObject({ estado: 'ok' });
+    const despues = await ultimoEdl(id);
+    expect(despues.origen).toBe('otra_voz');
+    expect(voces(despues.edl).map((v: any) => v.voz)).toEqual(['barista', 'cliente']);
+    expect(musica(despues.edl)).toBe(musica(antes.edl));
+    expect((await filas(`select archivo from piezas where id = $1`, [id]))[0].archivo).toBe(despues.archivo_final);
+    expect(await filas(`select tipo, enlace from avisos where tipo = 'pieza_lista'`)).toEqual([{ tipo: 'pieza_lista', enlace: `/pieza/${id}` }]);
+    expect(await filas(`select tipo, estado from ejecuciones`)).toEqual([{ tipo: 'montaje', estado: 'ok' }]);
+  }, 120_000);
+
+  it('«Otra música» conserva las voces; «Volver a montar» conserva las dos y solo renderiza', async () => {
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    const antes = await ultimoEdl(id);
+    expect(await rehacer(id, 'musica', almacen)).toMatchObject({ estado: 'ok' });
+    const conMusica = await ultimoEdl(id);
+    expect(conMusica.origen).toBe('otra_musica');
+    expect(voces(conMusica.edl).map((v: any) => v.archivo)).toEqual(voces(antes.edl).map((v: any) => v.archivo));
+    expect(musica(conMusica.edl)).not.toBe(musica(antes.edl));
+
+    const generados = (await filas(`select count(*)::int as n from medios_generados where pieza_id = $1`, [id]))[0].n;
+    expect(await rehacer(id, 'montaje', almacen)).toMatchObject({ estado: 'ok' });
+    const otraVez = await ultimoEdl(id);
+    expect(otraVez.origen).toBe('volver_a_montar');
+    expect(otraVez.edl.pistas_audio).toEqual(conMusica.edl.pistas_audio);
+    expect(otraVez.archivo_final).not.toBe(conMusica.archivo_final);
+    // Volver a montar no genera nada nuevo (no gasta).
+    expect((await filas(`select count(*)::int as n from medios_generados where pieza_id = $1`, [id]))[0].n).toBe(generados);
+  }, 180_000);
+
+  it('una pieza aprobada no se rehace: queda el error en Registro y llega el aviso', async () => {
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    await admin.query(`update piezas set estado = 'aprobada' where id = $1`, [id]);
+    expect(await rehacer(id, 'voz', almacen)).toMatchObject({ estado: 'error', motivo: 'Solo se rehace el video de una pieza en borrador.' });
+    expect(await filas(`select tipo, estado from ejecuciones`)).toEqual([{ tipo: 'montaje', estado: 'error' }]);
+    expect((await filas(`select tipo from avisos`)).map((a) => a.tipo)).toEqual(['error']);
+  }, 60_000);
+
+  it('HU-31: la muestra de una voz se guarda en caché, cuenta en el gasto de voz y queda lista para el panel', async () => {
+    const almacen = almacenEnMemoria();
+    const firma = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    await admin.query(`update voces set muestra_firma = $1, muestra_estado = 'generando' where clave = 'narradora'`, [firma]);
+    const r = await muestraDeVoz({ ...deps(worker, new IAGrabada({}), { CLAVE: 'narradora' }), almacen, medios: { modo: 'simulado' } });
+    expect(r).toEqual({ estado: 'ok', archivo: 'muestras/voces/narradora-a1b2c3d4e5f60718.wav' });
+    expect(almacen.archivos.has('muestras/voces/narradora-a1b2c3d4e5f60718.wav')).toBe(true);
+    expect(await filas(`select muestra_estado, muestra_archivo from voces where clave = 'narradora'`))
+      .toEqual([{ muestra_estado: 'ok', muestra_archivo: 'muestras/voces/narradora-a1b2c3d4e5f60718.wav' }]);
+    const [m] = await filas(`select pieza_id, tipo, rol, prompt from medios_generados`);
+    expect(m).toMatchObject({ pieza_id: null, tipo: 'voz', rol: 'voz' });
+    expect(m.prompt).toMatch(/^Hola, somos Markana/);
+  }, 30_000);
+
+  it('HU-31: con la voz apagada en modo real, la muestra no se genera y el panel recibe el motivo', async () => {
+    await admin.query(`update voces set muestra_firma = 'ffffffffffffffff', muestra_estado = 'generando' where clave = 'barista'`);
+    const r = await muestraDeVoz({ ...deps(worker, new IAGrabada({}), { CLAVE: 'barista' }), almacen: almacenEnMemoria(), medios: { modo: 'real' } });
+    expect(r).toMatchObject({ estado: 'error' });
+    expect(await filas(`select muestra_estado, muestra_error from voces where clave = 'barista'`))
+      .toEqual([{ muestra_estado: 'error', muestra_error: 'La voz está apagada en Ajustes › Medios: enciéndela para escuchar muestras.' }]);
+    expect(await filas(`select count(*)::int as n from medios_generados`)).toEqual([{ n: 0 }]);
+  });
 });

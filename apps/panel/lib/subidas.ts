@@ -14,6 +14,7 @@ import sharp, { type Sharp } from "sharp";
 import { almacenDe, type AlmacenPanel } from "./archivos";
 import { lanzarDesdeEntorno, type Lanzar } from "./ejecuciones";
 import { ErrorApi } from "./errores";
+import { claveFirma } from "./firmas";
 import type { Marca } from "./marcas";
 import { LADO_CORTO_MIN, MAX_BYTES, MAX_NOTA, MENSAJE_TAMANO, MENSAJE_TIPO, TIPOS_SUBIDA, tipoDeSubida } from "./subidas-reglas";
 
@@ -30,15 +31,8 @@ export const rutaPendiente = (id: string) => `subidas/pendientes/${id}`;
 
 // ── Firma ──
 
-/** Clave de firma de la marca: sale de su propia clave de base, así no se cruzan (D119). */
-function claveFirma(marca: Marca): Buffer {
-  const secreto = process.env[`DB_PASS_PANEL_${marca.toUpperCase()}`];
-  if (!secreto) throw new ErrorApi(500, "SIN_CLAVE", `Falta DB_PASS_PANEL_${marca.toUpperCase()}.`);
-  return createHmac("sha256", secreto).update("subidas-biblioteca").digest();
-}
-
 function firmar(marca: Marca, id: string, tipo: string, tamano: number, expira: number): string {
-  return createHmac("sha256", claveFirma(marca)).update(`${marca}|${id}|${tipo}|${tamano}|${expira}`).digest("hex");
+  return createHmac("sha256", claveFirma(marca, "subidas-biblioteca")).update(`${marca}|${id}|${tipo}|${tamano}|${expira}`).digest("hex");
 }
 
 export function crearSubida(marca: Marca, cuerpo: Record<string, unknown>, ahora = Date.now()) {

@@ -7,8 +7,8 @@ import type { OpcionesAudio } from './audio/index.js';
 export type Marca = 'markana' | 'consultora';
 export const MARCAS: readonly Marca[] = ['markana', 'consultora'];
 
-export type Tarea = 'plan_semanal' | 'metricas' | 'publicar' | 'pieza_foto';
-export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar', 'pieza_foto'];
+export type Tarea = 'plan_semanal' | 'metricas' | 'publicar' | 'pieza_foto' | 'montaje' | 'muestra_voz';
+export const TAREAS: readonly Tarea[] = ['plan_semanal', 'metricas', 'publicar', 'pieza_foto', 'montaje', 'muestra_voz'];
 
 export interface ModeloIA {
   uuid: string;

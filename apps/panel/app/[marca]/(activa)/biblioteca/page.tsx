@@ -6,7 +6,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AccionesElemento } from "@/components/biblioteca/acciones";
 import { SubirFoto } from "@/components/biblioteca/subir-foto";
-import { esVideo } from "@/lib/archivos";
+import { esAudio, esVideo } from "@/lib/archivos";
 import { detalleBiblioteca, leerConsulta, listarBiblioteca, TIPOS, type Consulta, type Origen } from "@/lib/biblioteca";
 import { db } from "@/lib/db";
 import { ErrorApi } from "@/lib/errores";
@@ -140,6 +140,10 @@ export default async function Biblioteca({ params, searchParams }: PageProps<"/[
                     <div className="flex aspect-square items-center justify-center bg-blanco p-1">
                       {e.tipo === "video" ? (
                         <video src={archivo(e.id)} preload="metadata" muted playsInline className="h-full w-full object-cover" aria-hidden />
+                      ) : e.tipo === "voz" || e.tipo === "musica" ? (
+                        <span className="font-titulo text-xl uppercase" aria-hidden>
+                          {NOMBRE_TIPO[e.tipo]}
+                        </span>
                       ) : (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={archivo(e.id, true)} alt="" loading="lazy" className="h-full w-full object-contain" />
@@ -181,6 +185,8 @@ export default async function Biblioteca({ params, searchParams }: PageProps<"/[
               <div className="flex justify-center rounded-xl bg-menta-claro p-2">
                 {esVideo(abierto.archivo) ? (
                   <video src={archivo(abierto.id)} controls playsInline className="max-h-[28rem] rounded-lg" data-testid="reproductor" />
+                ) : esAudio(abierto.archivo) ? (
+                  <audio src={archivo(abierto.id)} controls preload="metadata" className="w-full" data-testid="reproductor-audio" />
                 ) : (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={archivo(abierto.id)} alt={abierto.nombre} className="max-h-[28rem] rounded-lg object-contain" />

@@ -8,6 +8,7 @@ import { fechaHoraLarga } from "@/lib/formato";
 import type { DetallePieza as Datos } from "@/lib/piezas";
 import { NOMBRE_RED } from "@/lib/redes";
 import { AccionesPieza } from "./acciones";
+import { MediosDePieza } from "./medios";
 
 const ACCION: Record<string, string> = {
   aprobar: "Aprobada",
@@ -83,6 +84,8 @@ export function DetallePieza({ marca, pieza, reglas }: { marca: string; pieza: D
           ))}
         </ul>
       )}
+
+      <MediosDePieza key={pieza.id} marca={marca} piezaId={pieza.id} />
 
       <div className="mt-4">
         <AccionesPieza marca={marca} pieza={pieza} reglas={reglas} />

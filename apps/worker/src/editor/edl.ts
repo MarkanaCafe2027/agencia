@@ -28,6 +28,8 @@ export interface VozEntrada {
   texto: string;
   /** Inicio que pidió el guion; nunca se pisa con la línea anterior. */
   desde_s?: number;
+  /** Clave del catálogo de voces (para «Otra voz», E3b). */
+  voz?: string;
 }
 
 export interface Mezcla {
@@ -40,7 +42,16 @@ export const MEZCLA_POR_DEFECTO: Mezcla = { musica_bajo_voz_db: -18, musica_sola
 export interface Edl {
   duracion_s: number;
   pistas_video: { clip: string; desde_s: number; recorte: [number, number]; extender_s: number; transicion: 'corte' }[];
-  pistas_audio: { archivo: string; tipo: 'voz' | 'musica'; desde_s: number; volumen_db: number }[];
+  pistas_audio: {
+    archivo: string;
+    tipo: 'voz' | 'musica';
+    desde_s: number;
+    volumen_db: number;
+    /** Solo voz: lo que dice, cuánto dura y con qué voz del catálogo (para rehacer, D135). */
+    texto?: string;
+    segundos?: number;
+    voz?: string;
+  }[];
   subtitulos: Subtitulo[];
   cierre: { logo: string; texto: string; segundos: number };
   mezcla: Mezcla;
@@ -124,7 +135,9 @@ export function armarEdl(e: {
 
   const mezcla = e.mezcla ?? MEZCLA_POR_DEFECTO;
   const pistas_audio: Edl['pistas_audio'] = [
-    ...voces.map(({ v, desde }) => ({ archivo: v.archivo, tipo: 'voz' as const, desde_s: desde, volumen_db: 0 })),
+    ...voces.map(({ v, desde }) => ({
+      archivo: v.archivo, tipo: 'voz' as const, desde_s: desde, volumen_db: 0, texto: v.texto, segundos: r2(v.segundos), ...(v.voz ? { voz: v.voz } : {}),
+    })),
     ...(e.musica ? [{ archivo: e.musica.archivo, tipo: 'musica' as const, desde_s: 0, volumen_db: mezcla.musica_sola_db }] : []),
   ];
 

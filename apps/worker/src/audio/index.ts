@@ -83,7 +83,7 @@ export interface PistaGuardada {
   costoUsd: number;
 }
 
-type Encargo =
+export type EncargoAudio =
   | { tipo: 'voz'; pedido: PedidoVoz; preferido?: Proveedor }
   | { tipo: 'musica'; pedido: PedidoMusica };
 
@@ -103,12 +103,15 @@ export async function generarPista(
   deps: Pick<Dependencias, 'db' | 'ahora' | 'log'>,
   almacen: Almacen,
   eleccion: Eleccion,
-  piezaId: string,
-  encargo: Encargo,
+  piezaId: string | null,
+  encargo: EncargoAudio,
   opciones: OpcionesMedios & OpcionesAudio,
+  /** Dónde guardarla; por defecto medios/AAAA/MM/<pieza>/<medio>.<ext>. Las muestras de voz van aparte. */
+  rutaDe?: (medioId: string, extension: string) => string,
 ): Promise<PistaGuardada> {
   const texto = encargo.tipo === 'voz' ? encargo.pedido.texto : encargo.pedido.prompt;
-  const preferido = encargo.tipo === 'voz' ? encargo.preferido : undefined;
+  // En simulado no hay proveedores reales: la voz del catálogo no se intenta.
+  const preferido = encargo.tipo === 'voz' && opciones.modo !== 'simulado' ? encargo.preferido : undefined;
   const proveedores = preferido ? [preferido, ...eleccion.proveedores.filter((x) => x.id !== preferido.id)] : eleccion.proveedores;
   let ultimoError = 'no hay proveedores activos';
   for (const p of proveedores) {
@@ -143,7 +146,7 @@ export async function generarPista(
         const segundos = await duracion(r.bytes);
         if (!Number.isFinite(segundos) || segundos <= 0) throw new Error('el audio llegó vacío o dañado');
         const [a, m] = mesLima(deps.ahora());
-        const archivo = `medios/${a}/${m}/${piezaId}/${medioId}.${EXTENSION_AUDIO[r.mime]}`;
+        const archivo = rutaDe ? rutaDe(medioId, EXTENSION_AUDIO[r.mime]) : `medios/${a}/${m}/${piezaId}/${medioId}.${EXTENSION_AUDIO[r.mime]}`;
         await almacen.subir(archivo, r.bytes, r.mime);
         await deps.db.query(
           `update medios_generados set estado = 'ok', archivo = $2, costo_usd = $3, segundos = $4 where id = $1`,

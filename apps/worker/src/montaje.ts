@@ -1,0 +1,109 @@
+// E3b: rehacer una parte del video de una pieza en borrador, desde el panel. PARTE es:
+//   voz      «Otra voz»: cada línea pasa a la voz siguiente del catálogo; se conserva la música.
+//   musica   «Otra música»: una pista nueva con el mismo prompt; se conservan las voces.
+//   montaje  «Volver a montar»: mismas voces y música, render nuevo (por ejemplo, después de
+//            subir el logo o de cambiar una voz en Ajustes).
+// Los clips no se vuelven a generar: se usan los del último montaje (D135).
+
+import { almacenDesdeEntorno } from './almacen.js';
+import { avisar } from './avisos.js';
+import { cargarVoces } from './audio/index.js';
+import { cargarValores } from './config.js';
+import { lineasDeVoz, montarVideoDePieza, siguienteVoz, type OrigenMontaje, type Previo } from './editor/index.js';
+import type { Edl, VozEntrada } from './editor/edl.js';
+import { elegirProveedores, formatoDePieza, opcionesMediosDesdeEntorno, type Eleccion, type TipoConfig } from './medios/index.js';
+import type { Dependencias } from './tipos.js';
+
+export const PARTES = { voz: 'otra_voz', musica: 'otra_musica', montaje: 'volver_a_montar' } as const satisfies Record<string, OrigenMontaje>;
+export type Parte = keyof typeof PARTES;
+
+export type ResultadoMontaje =
+  | { estado: 'ok'; ejecucionId: string; piezaId: string; montajeId: string; archivo: string }
+  | { estado: 'error'; motivo: string; ejecucionId?: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NOMBRE: Record<Parte, string> = { voz: 'con otra voz', musica: 'con otra música', montaje: 'montado otra vez' };
+
+const json = (v: unknown): Record<string, unknown> => {
+  if (!v) return {};
+  try {
+    const o = typeof v === 'string' ? JSON.parse(v) : v;
+    return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
+
+export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMontaje> {
+  const { db, variables } = deps;
+  const { rows: ej } = await db.query(`insert into ejecuciones (tipo, estado) values ('montaje', 'en_curso') returning id`);
+  const ejecucionId: string = ej[0].id;
+  let nombreMarca: string = deps.marca;
+  const piezaId = variables.PIEZA_ID ?? '';
+  try {
+    nombreMarca = (await cargarValores(deps)).valores.marca;
+    const parte = variables.PARTE as Parte;
+    if (!UUID.test(piezaId)) throw new Error('Falta PIEZA_ID o no es válido.');
+    if (!(parte in PARTES)) throw new Error('PARTE debe ser voz, musica o montaje.');
+
+    const { rows } = await db.query(`select id, idea, formato, estado, guion_video, prompt_imagen from piezas where id = $1`, [piezaId]);
+    const pieza = rows[0];
+    if (!pieza) throw new Error('La pieza no existe.');
+    if (pieza.estado !== 'borrador') throw new Error('Solo se rehace el video de una pieza en borrador.');
+    const { rows: ultimos } = await db.query(
+      `select edl from montajes where pieza_id = $1 and estado in ('ok', 'error') order by creado_en desc limit 1`,
+      [piezaId],
+    );
+    if (!ultimos[0]) throw new Error('Esta pieza todavía no tiene un video montado.');
+    const edl = ultimos[0].edl as Edl;
+
+    const g = json(pieza.guion_video);
+    const datos = { id: piezaId, guion: json(g.guion), audio: json(g.audio), montaje: json(g.montaje) };
+    const formato = formatoDePieza(pieza.formato, json(pieza.prompt_imagen).formato);
+    const clips = [...new Set(edl.pistas_video.map((p) => p.clip))].map((archivo) => ({ archivo }));
+    const vocesPrevias: VozEntrada[] = edl.pistas_audio
+      .filter((a) => a.tipo === 'voz' && a.texto && a.segundos)
+      .map((a) => ({ archivo: a.archivo, segundos: a.segundos!, texto: a.texto!, desde_s: a.desde_s, voz: a.voz }));
+    const musicaPrevia = edl.pistas_audio.find((a) => a.tipo === 'musica');
+
+    const opciones = deps.medios ?? opcionesMediosDesdeEntorno();
+    const elecciones = new Map<TipoConfig, Eleccion>();
+    const previo: Previo = {};
+    if (parte === 'voz') {
+      elecciones.set('voz', await elegirProveedores(deps, 'voz', opciones));
+      if (!elecciones.get('voz')!.habilitado) throw new Error('La voz está apagada en Ajustes › Medios.');
+      if (!lineasDeVoz(datos.audio, datos.guion).length) throw new Error('El guion de este video no tiene locución.');
+      // Cada clave del guion pasa a la voz siguiente de la que sonó la última vez.
+      const siguiente = siguienteVoz([...(await cargarVoces(db)).keys()]);
+      const rotar = new Map<string, string>();
+      lineasDeVoz(datos.audio, datos.guion).forEach((l, i) => {
+        const uso = vocesPrevias[i]?.voz ?? l.voz;
+        if (!rotar.has(l.voz)) rotar.set(l.voz, siguiente.get(uso) ?? uso);
+      });
+      previo.rotarVoces = rotar;
+      previo.musica = musicaPrevia ? { archivo: musicaPrevia.archivo } : null;
+    } else if (parte === 'musica') {
+      elecciones.set('musica', await elegirProveedores(deps, 'musica', opciones));
+      if (!elecciones.get('musica')!.habilitado) throw new Error('La música está apagada en Ajustes › Medios.');
+      previo.voces = vocesPrevias;
+    } else {
+      previo.voces = vocesPrevias;
+      previo.musica = musicaPrevia ? { archivo: musicaPrevia.archivo } : null;
+    }
+
+    const almacen = deps.almacen ?? almacenDesdeEntorno(deps.marca);
+    const montado = await montarVideoDePieza(deps, almacen, datos, clips, formato, elecciones, opciones, previo, PARTES[parte]);
+    await db.query(`update piezas set archivo = $2, alerta = $3 where id = $1`, [piezaId, montado.archivo, montado.alerta]);
+    await db.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);
+    const idea = String(pieza.idea ?? 'tu pieza').slice(0, 60);
+    await avisar(db, 'pieza_lista', `${nombreMarca}: el video de «${idea}» está listo ${NOMBRE[parte]}`, `/pieza/${piezaId}`);
+    deps.log.info(`montaje ${ejecucionId}: pieza ${piezaId} ${parte} → ${montado.archivo}`);
+    return { estado: 'ok', ejecucionId, piezaId, montajeId: montado.montajeId, archivo: montado.archivo };
+  } catch (e) {
+    const motivo = (e as Error).message;
+    deps.log.error(`montaje ${ejecucionId}: ${motivo}`);
+    await db.query(`update ejecuciones set estado = 'error', terminada_en = now() where id = $1`, [ejecucionId]);
+    await avisar(db, 'error', `${nombreMarca}: no se pudo rehacer el video. ${motivo}`, UUID.test(piezaId) ? `/pieza/${piezaId}` : `/registro?ejecucion=${ejecucionId}`);
+    return { estado: 'error', motivo, ejecucionId };
+  }
+}

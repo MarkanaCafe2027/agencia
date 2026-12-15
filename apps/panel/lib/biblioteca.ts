@@ -82,8 +82,7 @@ export async function listarBiblioteca(db: pg.Pool, c: Consulta): Promise<Pagina
   const [desde, hasta] = c.mes ? rangoDeMes(c.mes) : [null, null];
 
   if (c.origen === "generado") {
-    // Solo lo que salió bien y tiene archivo. Voz y música todavía no existen (TIPOS).
-    if (c.tipo === "voz" || c.tipo === "musica") return { elementos: [], pagina: c.pagina, por_pagina: POR_PAGINA, total: 0 };
+    // Solo lo que salió bien y tiene archivo: imágenes, clips, voces, música y muestras de voz (E3b).
     const filtro = `m.estado = 'ok' and m.archivo is not null
       and ($1::text is null or m.tipo = $1)
       and ($2::timestamptz is null or (m.creado_en >= $2 and m.creado_en < $3))`;

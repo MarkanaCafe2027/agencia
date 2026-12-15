@@ -56,9 +56,28 @@ export interface Montado {
   alerta: string | null;
 }
 
+/** Lo que se reutiliza de un montaje anterior al rehacer una parte (E3b, D135). */
+export interface Previo {
+  /** Voces ya generadas; si no vienen, se generan con el guion. */
+  voces?: VozEntrada[];
+  /** Música ya generada (null: el video iba sin música). */
+  musica?: { archivo: string } | null;
+  /** «Otra voz»: cada línea pasa a la voz siguiente del catálogo. */
+  rotarVoces?: Map<string, string>;
+}
+
+export type OrigenMontaje = 'plan' | 'otra_voz' | 'otra_musica' | 'volver_a_montar';
+
+/** La voz siguiente del catálogo para cada clave (narradora → barista → cliente → narradora). */
+export function siguienteVoz(claves: string[]): Map<string, string> {
+  const orden = [...claves].sort();
+  return new Map(orden.map((c, i) => [c, orden[(i + 1) % orden.length]]));
+}
+
 /**
  * Genera voces y música (si están encendidas), arma la EDL y renderiza el video final. Si una voz o
  * la música fallan, el video sale igual sin esa pista y con alerta (skill del Editor de video).
+ * Con `previo`, reutiliza lo que ya estaba hecho y solo genera lo que falta.
  */
 export async function montarVideoDePieza(
   deps: Pick<Dependencias, 'db' | 'ahora' | 'log'>,
@@ -68,6 +87,8 @@ export async function montarVideoDePieza(
   formato: FormatoMedio,
   elecciones: Map<TipoConfig, Eleccion>,
   opciones: OpcionesMedios & OpcionesAudio,
+  previo: Previo = {},
+  origen: OrigenMontaje = 'plan',
 ): Promise<Montado> {
   const alertas: string[] = [];
   const archivos = new Map<string, Buffer>();
@@ -81,37 +102,48 @@ export async function montarVideoDePieza(
   }
 
   // Voces (Paso 8.3): una pista por línea, con la voz del catálogo que pidió el guion.
-  const voces: VozEntrada[] = [];
-  const lineas = lineasDeVoz(p.audio, p.guion);
-  const eVoz = elecciones.get('voz');
-  if (lineas.length && eVoz?.habilitado) {
-    try {
-      const catalogo = await cargarVoces(deps.db);
-      const primera = catalogo.values().next().value;
-      if (!primera) throw new ErrorMedios('SIN_VOCES', 'no hay voces activas en el catálogo');
-      for (const l of lineas) {
-        const voz = catalogo.get(l.voz) ?? primera;
-        const pista = await generarPista(deps, almacen, eVoz, p.id, { tipo: 'voz', pedido: { texto: l.texto, voz, estilo: l.estilo || undefined }, preferido: voz.proveedor }, opciones);
-        archivos.set(pista.archivo, await almacen.leer(pista.archivo));
-        voces.push({ archivo: pista.archivo, segundos: pista.segundos, texto: l.texto, desde_s: l.desde_s });
+  let voces: VozEntrada[] = [];
+  if (previo.voces) {
+    for (const v of previo.voces) archivos.set(v.archivo, await almacen.leer(v.archivo));
+    voces = previo.voces;
+  } else {
+    const lineas = lineasDeVoz(p.audio, p.guion);
+    const eVoz = elecciones.get('voz');
+    if (lineas.length && eVoz?.habilitado) {
+      try {
+        const catalogo = await cargarVoces(deps.db);
+        const primera = catalogo.values().next().value;
+        if (!primera) throw new ErrorMedios('SIN_VOCES', 'no hay voces activas en el catálogo');
+        for (const l of lineas) {
+          const pedida = previo.rotarVoces?.get(l.voz) ?? l.voz;
+          const voz = catalogo.get(pedida) ?? primera;
+          const pista = await generarPista(deps, almacen, eVoz, p.id, { tipo: 'voz', pedido: { texto: l.texto, voz, estilo: l.estilo || undefined }, preferido: voz.proveedor }, opciones);
+          archivos.set(pista.archivo, await almacen.leer(pista.archivo));
+          voces.push({ archivo: pista.archivo, segundos: pista.segundos, texto: l.texto, desde_s: l.desde_s, voz: voz.clave });
+        }
+      } catch (e) {
+        voces = [];
+        alertas.push(e instanceof ErrorMedios && e.codigo === 'LIMITE' ? 'Sin locución: límite de gasto de voz alcanzado.' : `Sin locución: ${(e as Error).message}.`);
       }
-    } catch (e) {
-      voces.length = 0;
-      alertas.push(e instanceof ErrorMedios && e.codigo === 'LIMITE' ? 'Sin locución: límite de gasto de voz alcanzado.' : `Sin locución: ${(e as Error).message}.`);
     }
   }
 
   // Música (Paso 8.4): una pista instrumental de 30 s que se recorta al largo del video.
   let musica: { archivo: string } | null = null;
-  const prompt = promptDeMusica(p.audio, p.guion);
-  const eMusica = elecciones.get('musica');
-  if (prompt && eMusica?.habilitado) {
-    try {
-      const pista = await generarPista(deps, almacen, eMusica, p.id, { tipo: 'musica', pedido: { prompt, segundos: SEGUNDOS_PISTA_MUSICA } }, opciones);
-      archivos.set(pista.archivo, await almacen.leer(pista.archivo));
-      musica = { archivo: pista.archivo };
-    } catch (e) {
-      alertas.push(e instanceof ErrorMedios && e.codigo === 'LIMITE' ? 'Sin música: límite de gasto de música alcanzado.' : `Sin música: ${(e as Error).message}.`);
+  if (previo.musica !== undefined) {
+    musica = previo.musica;
+    if (musica) archivos.set(musica.archivo, await almacen.leer(musica.archivo));
+  } else {
+    const prompt = promptDeMusica(p.audio, p.guion);
+    const eMusica = elecciones.get('musica');
+    if (prompt && eMusica?.habilitado) {
+      try {
+        const pista = await generarPista(deps, almacen, eMusica, p.id, { tipo: 'musica', pedido: { prompt, segundos: SEGUNDOS_PISTA_MUSICA } }, opciones);
+        archivos.set(pista.archivo, await almacen.leer(pista.archivo));
+        musica = { archivo: pista.archivo };
+      } catch (e) {
+        alertas.push(e instanceof ErrorMedios && e.codigo === 'LIMITE' ? 'Sin música: límite de gasto de música alcanzado.' : `Sin música: ${(e as Error).message}.`);
+      }
     }
   }
 
@@ -123,7 +155,10 @@ export async function montarVideoDePieza(
   if (cierre.sinLogo) alertas.push('El cierre salió sin logo: sube el libro de marca al bucket (npm run referencias:subir).');
   if (edl.alerta) alertas.push(edl.alerta);
 
-  const { rows } = await deps.db.query(`insert into montajes (pieza_id, edl, estado) values ($1, $2, 'renderizando') returning id`, [p.id, JSON.stringify(edl)]);
+  const { rows } = await deps.db.query(
+    `insert into montajes (pieza_id, edl, estado, origen) values ($1, $2, 'renderizando', $3) returning id`,
+    [p.id, JSON.stringify(edl), origen],
+  );
   const montajeId: string = rows[0].id;
   try {
     const r = await montar(edl, archivos, cierre.imagen, W, H);

@@ -28,7 +28,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
 | E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
 | E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | (pendiente) |
-| E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Por hacer | — |
+| E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -48,6 +48,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Copiar `IG_USER_ID` y `FB_PAGE_ID` de `.env.example` a tu `.env.markana` con los IDs de Meta, y el mismo token en `IG_TOKEN` y `FB_PAGE_TOKEN` | D125 | Tú |
 | `npm run db:reset:local` (nuevo `006_audio.sql`), `docker compose build worker-markana` y un plan con `MEDIOS_MODO=simulado`: el reel sale con voces de espeak-ng, música, subtítulos y cierre | E3a | Tú |
 | Escuchar las voces de Gemini-TTS en `es-US` y elegir las 3 del catálogo (`VOZ_1` a `VOZ_3`) cuando Text-to-Speech esté activo (11.3) | E3a (D127) | Tú + Code |
+| `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana`. Luego, con `MEDIOS_MODO=simulado` y la voz encendida en Ajustes › Medios: escuchar una muestra en Ajustes › Voces, abrir un reel y probar Otra voz | E3b | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -360,3 +361,32 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 - **D133. Pruebas:**
   - **Adaptadores:** Gemini-TTS, Chirp 3, ElevenLabs y Lyria se prueban con respuestas grabadas en `apps/worker/test/grabaciones/`, como en E2b. Se confirman con la primera llamada real (11.3 y 13.7).
   - **Pruebas con base:** las de `montaje.test.ts` miden la duración y los LUFS del MP4 final con FFmpeg. También prueban que la voz del barista con ElevenLabs va por ElevenLabs, el respaldo de Chirp 3, el límite de voz y una locución que no cabe.
+
+### E3b · Reproductor, voces y rehacer partes del video (HU-23 y HU-31)
+
+- **D134. `007_montaje.sql`:** `006` ya está en `main`, así que los cambios van en un script nuevo, que corre después:
+  - `montajes.origen`: `plan`, `otra_voz`, `otra_musica` o `volver_a_montar`. El reproductor dice de dónde salió cada versión.
+  - `ejecuciones.tipo` suma `montaje`: cada «Otra voz» queda en el historial como cualquier tarea del worker.
+  - `medios_generados.pieza_id` puede quedar vacío, pero solo en una voz: así se guardan las muestras de Ajustes › Voces, que no son de ninguna pieza y sí cuentan en el gasto del mes.
+  - `voces` suma `muestra_firma`, `muestra_archivo`, `muestra_estado`, `muestra_error` y `muestra_pedida_en` (D136). El worker solo puede cambiar el archivo, el estado y el error de la muestra; el panel ya podía cambiar `voces` desde 006.
+- **D135. Otra voz, Otra música y Volver a montar:** el panel lanza la tarea del worker `montaje` con `PIEZA_ID` y `PARTE` (`voz`, `musica` o `montaje`).
+  - **Nada se paga dos veces:** los clips salen del último montaje (D132), y lo que no se rehace también. Otra voz conserva la música, Otra música conserva las voces, y Volver a montar usa todo igual (sirve después de un render que falló).
+  - **Otra voz:** cada línea pasa a la siguiente voz del catálogo, en orden, desde la que usó la última vez (narradora → barista → cliente → narradora). Para eso la lista de edición ahora guarda en cada pista de voz su texto, su duración y la clave de la voz. Si la voz está apagada en Ajustes › Medios, la tarea falla y lo dice.
+  - **Reglas:** solo en una pieza en `borrador` que ya tiene un montaje, y uno a la vez (un montaje `renderizando` de menos de 10 minutos cuenta como en curso). Al terminar llega el aviso «el video de «…» está listo con otra voz» a la campana, con enlace a la pieza. El panel pregunta cada 4 s y cambia el video solo.
+- **D136. Muestras de voz (HU-31 CA1):** el botón Escuchar muestra lanza la tarea del worker `muestra_voz` con `CLAVE`.
+  - **Frase:** la de D127, no la del plan.
+  - **Caché:** la clave es una firma del proveedor, la voz, el idioma y el estilo. El archivo va a `muestras/voces/<clave>-<firma>.wav` (o `.mp3`). Mientras no cambie nada de eso, la muestra suena al instante sin volver a pagarla. Al guardar otra voz, la firma cambia y la próxima vez se genera otra.
+  - **Gasto:** la muestra pasa por el mismo presupuesto que las voces de los videos y queda en `medios_generados` sin pieza. Si la voz está apagada en Ajustes › Medios, el panel lo dice y no gasta nada.
+  - **Tiempo:** el panel pregunta cada segundo. En local tarda 1 a 2 s (CA1 pide menos de 5). En la nube, un trabajo de Cloud Run tarda más en arrancar; se mide en el Paso 13. Si pasan 2 minutos sin respuesta, la muestra queda en error y se puede volver a pedir.
+  - **Historial:** la muestra no queda en `ejecuciones`, porque es una prueba de Ajustes y no trabajo de la agencia.
+- **D137. URLs firmadas de 15 minutos (HU-23 CA4):** el video, los subtítulos, las imágenes de la pieza y las muestras se leen con una URL que vence a los 15 minutos.
+  - **En local** es una ruta del panel, `/api/{marca}/archivos`, con una firma HMAC hecha con la clave de base del panel de esa marca. Una URL de Markana no abre nada de la consultora, y una alterada o vencida da 403.
+  - **En la nube** serán URLs firmadas V4 de Cloud Storage (Paso 13).
+  - **Refresco:** el panel pide otras un minuto antes de que venzan.
+  - **Pendiente:** la ruta local no atiende pedidos por partes (Range): el video se baja entero. Basta para 15 s.
+- **Otras notas de E3b:**
+  - **Etiqueta de IA:** queda fija en «sí» si la imagen o el video los hizo la IA (`libro_marca` o `foto_subida`). Con `foto_tal_cual` decides tú.
+  - **Biblioteca:** ahora muestra y reproduce las voces y la música generadas. Los montajes finales no se listan ahí: se ven en la pieza.
+  - **Detalle de pieza:** el bloque «Guion» con el JSON sigue debajo, para revisar todo. La sección nueva se llama «Voces y música».
+  - **Números:** la duración y los LUFS van con punto decimal, como se usa en Perú (`es-PE`).
+  - **Pruebas:** 168 de unidad, 230 de base y 110 de Playwright (a 1440 y 390 px), todas en verde, y 0 vulnerabilidades. La prueba de `skills:cargar` reinicia la base entera y, con 7 scripts, pasaba de los 5 s por defecto: ahora tiene 30 s.
