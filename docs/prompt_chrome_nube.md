@@ -118,3 +118,28 @@ clave | ID exacto del modelo | costo_unidad_usd | unidad (imagen, segundo, pista
 Las claves son: vertex_imagen, vertex_imagen_capability (si existe), vertex_veo, vertex_lyria, google_tts_gemini, google_tts_chirp3.
 Después, dos listas: voces Chirp 3 HD en es-US (nombre y si es femenina o masculina) y voces de Gemini-TTS (nombre y descripción). Al final, todo lo que quedó «no encontrado» o «dudoso».
 ```
+
+## Aplicar 016_modelos_google.sql en la nube (D155)
+
+```text
+PROMPT · Claude for Chrome · aplicar los modelos de Google (016) en la nube de Markana
+
+Contexto: proyecto de Google Cloud bold-tooling-517813-k9. En Cloud Shell ya está el repositorio en ~/agencia (clonado en el paso de la nube). Hay que traer el script nuevo db/sql/016_modelos_google.sql y aplicarlo con infra/08_db_scripts.sh, que solo corre los scripts SQL que faltan.
+
+Reglas:
+- Nunca escribas ni veas claves. Cuando un script pida una clave, detente y dime que la escriba yo.
+- No borres nada, no hagas nada público, no cambies permisos ni presupuestos.
+- Si un paso termina con ✗ o con un error, detente y cópiame el mensaje completo.
+
+Pasos:
+1. Abre Cloud Shell. Confirma con `gcloud config get-value project` que es bold-tooling-517813-k9.
+2. Entra al repositorio: `cd ~/agencia`. Si la carpeta no existe, detente y dímelo (la clono yo).
+3. Trae lo último de main: `git pull --ff-only`. Si pide usuario o token de GitHub, detente: lo escribo yo. Confirma con `ls db/sql/016_modelos_google.sql` que el archivo está.
+4. `export PROYECTO=bold-tooling-517813-k9`
+5. `bash infra/08_db_scripts.sh`. Pedirá la clave de postgres: detente, la escribo yo. Los usuarios ya existen: deben salir con «ya». Debe aparecer «markana: 016_modelos_google.sql», «consultora: 016_modelos_google.sql» y «Bases al día».
+6. Revisa que el worker nuevo esté desplegado. En Cloud Build › Historial, el último build del activador «desplegar-main» debe ser del commit 7a56b0c o posterior y estar en verde. Si falló, cópiame el paso que falló y su error. Si no hay ninguno de ese commit, dímelo y no lo lances sin preguntarme.
+7. Abre el panel (https://panel-qiqw64hrrq-tl.a.run.app) en /markana/ajustes#medios y dime qué proveedor y costo muestra cada tarjeta. Deben salir Gemini 2.5 Flash Image a US$0.0390 por imagen, Veo 3.1 a US$0.2000 por segundo, Chirp 3 HD a US$0.00003 por carácter y Lyria a US$0.0600; todos apagados. NO enciendas nada.
+8. En /markana/ajustes#voces dime qué voz tiene cada una: deben ser narradora es-US-Chirp3-HD-Kore, barista es-US-Chirp3-HD-Puck y cliente es-US-Chirp3-HD-Leda.
+
+Al final dame un resumen: qué pasos salieron bien y qué viste en Medios y Voces.
+```
