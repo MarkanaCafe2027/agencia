@@ -35,7 +35,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | F3b | Ajustes › Público, Calendario y Temas vetados (HU-16, HU-17 y HU-19) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `012_calendario_y_vetados.sql`) y `docker compose build panel worker-markana` | `7c6ed55` |
 | F3c | Pedir alternativas con un comentario y elegir entre alternativas (HU-12 y HU-13) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana` | `29c50e1` |
 | F3d | Comentar el plan completo (HU-14) y Ajustes › Preferencias (HU-15) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` (cambió el Analista) y `docker compose build panel worker-markana` | `011ed6d` |
-| F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | (pendiente) |
+| F4 | Tendencias de Perú (HU-18, parte de Code del Paso 9.2) y verificador del cierre de la Fase F | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` (cambió el Investigador), `docker compose build panel worker-markana`, poner `APIFY_TOKEN` y `CLIMA_API_KEY` y correr `npm run verificar:fase-f` | `208a3ff` |
+| G0 | Programador local con node-cron (Paso 2.3, necesario para el 10.1) y variables por servicio en el README (10.4) | Hecho el 2026-12-15. `docker compose build programador` y `docker compose up -d programador` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -64,6 +65,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | `npm run db:reset:local` (nuevo `013_alternativas.sql`) y `docker compose build panel worker-markana`. Luego, con un plan generado: en una pieza, «Pedir alternativas» con «muy formal, más cercano y sin voz»; esperar el aviso, compararlas y «Usar esta» (Listo cuando del 9.4) | F3c (D143) | Tú |
 | `npm run db:reset:local` (nuevo `014_feedback_plan_y_preferencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. Luego, con un plan generado: «Comentar el plan» con «más videos y nada de carruseles»; esperar el aviso y revisar la semana. Después, en Ajustes › Preferencias, activar una regla y generar el plan siguiente (Listo cuando del 9.5) | F3d (D144) | Tú |
 | F4: `npm run db:reset:local` (nuevo `015_tendencias.sql`), `npm run skills:cargar` y `docker compose build panel worker-markana`. En `.env.markana`, `APIFY_TOKEN` (Apify) y `CLIMA_API_KEY` (Google Maps Platform con la Weather API activada). Luego `docker compose exec worker-markana node dist/lanzar.js tendencias`, revisar Semana › Tendencias (la primera corrida real confirma las direcciones de los RSS de RPP, Andina y El Comercio, y el costo de Apify por debajo de US$0.50) y, después de un plan y una ronda de alternativas, `npm run verificar:fase-f` | F4 (D145) | Tú |
+| G0: `docker compose build programador` (desde la nube de Code, Docker Hub respondió 429 y no se pudo construir la imagen) y `docker compose up -d programador`; `docker compose logs programador` muestra los 4 horarios | G0 (D146) | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -626,3 +628,17 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
     - había una preferencia activa antes del plan.
     - Lo que pide criterio (si las alternativas cumplen el comentario, si la preferencia se nota) se marca para revisar a mano.
   - **Pruebas:** 199 de unidad, 307 de base y 140 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades.
+
+### G0 · Programador local
+
+- **D146. El programador local con node-cron (G0).**
+  - **Por qué antes de G1.** La semana simulada del 10.1 (paso 5) deja que «el programador local corra el publicador», pero `apps/programador` solo tenía su `package.json`, y `docker compose up --build` fallaba al construirlo. Es código del Paso 2.3 que había quedado pendiente.
+  - **Qué hace** (`apps/programador/src/`):
+    - Copia los horarios de Cloud Scheduler en hora de Lima: tendencias el domingo a las 8 p.m., el plan el lunes a las 7 a.m., las métricas todos los días a las 6 a.m. y publicar cada 5 minutos.
+    - En cada horario llama a `POST /lanzar` del worker de cada marca que tenga `WORKER_URL_{MARCA}`; hoy solo Markana, porque la consultora está apagada. Es el mismo servidor local que usa el panel.
+    - Si la llamada anterior de la misma tarea sigue en curso, se omite la nueva. Un error del worker o de red queda en el registro y no detiene al programador.
+    - Se niega a arrancar en Cloud Run (`K_SERVICE` o `CLOUD_RUN_JOB`): en la nube no se despliega.
+  - **node-cron 4** (la dependencia que nombra el plan), con `timezone: America/Lima`, además del `TZ` del contenedor.
+  - **Imagen:** como el worker, se construye desde la raíz (`context: .`, `dockerfile: apps/programador/Dockerfile`) para usar el `package-lock.json` de los workspaces. Corre como el usuario `node`.
+  - **README:** la tabla de variables de cada servicio (10.4, paso 2), con qué va como secreto en la nube.
+  - **Pruebas:** los horarios son válidos y los mismos de 13.5 y 13.6; el lanzador llama a `/lanzar`, omite si hay una llamada en curso y sigue si el worker falla. Se probó el arranque con Node (los 4 horarios, la negativa en la nube y la falta de `WORKER_URL`). La imagen no se pudo construir aquí porque Docker Hub respondió 429 (límite de descargas): queda para tu computadora.
