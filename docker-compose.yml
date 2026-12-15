@@ -52,7 +52,10 @@ services:
     depends_on: [db, worker-markana]
 
   programador:
-    build: ./apps/programador
+    # Se construye desde la raíz: usa el package-lock.json de los workspaces (D146).
+    build:
+      context: .
+      dockerfile: apps/programador/Dockerfile
     environment:
       TZ: America/Lima
       WORKER_URL_MARKANA: http://worker-markana:8081

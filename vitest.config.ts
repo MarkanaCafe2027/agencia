@@ -21,7 +21,7 @@ export default defineConfig({
           include: [
             'test/**/*.test.ts',
             'packages/*/test/**/*.test.ts', 'apps/worker/test/unidad/**/*.test.ts',
-            'apps/panel/test/unidad/**/*.test.ts',
+            'apps/panel/test/unidad/**/*.test.ts', 'apps/programador/test/**/*.test.ts',
           ],
         },
       },
