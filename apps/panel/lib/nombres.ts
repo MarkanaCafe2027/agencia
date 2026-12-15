@@ -5,6 +5,7 @@ export const NOMBRE_TIPO: Record<string, string> = {
   metricas: "Métricas",
   respuestas: "Respuestas",
   pieza_foto: "Pieza con tu foto",
+  montaje: "Montaje de video",
 };
 
 export const NOMBRE_ESTADO_EJECUCION: Record<string, string> = {

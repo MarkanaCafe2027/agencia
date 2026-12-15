@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { ErrorApi } from "@/lib/errores";
 import { duracion, fechaHoraCorta, usd } from "@/lib/formato";
 import { esMarca } from "@/lib/marcas";
+import { NOMBRE_RED } from "@/lib/redes-plan";
 import {
   agentesParaFiltro,
   detalleEjecucion,
@@ -214,6 +215,11 @@ export default async function Registro({ params, searchParams }: PageProps<"/[ma
               <p className="mt-1 text-sm text-gris">
                 {fechaHoraCorta(abierta.iniciada_en)} · {duracion(abierta.duracion_ms)}
               </p>
+              {abierta.redes && abierta.redes.length > 0 && (
+                <p className="mt-1 text-sm" data-testid="redes-ejecucion">
+                  <span className="font-semibold">Redes:</span> {abierta.redes.map((r) => NOMBRE_RED[r] ?? r).join(", ")}
+                </p>
+              )}
               <p className="mt-2 text-sm" data-testid="total-ejecucion">
                 {abierta.pasos_detalle.length} pasos · modelos <strong>{usd(abierta.costo_modelos_usd)}</strong>
                 {abierta.costo_medios_usd > 0 && <> · medios <strong>{usd(abierta.costo_medios_usd)}</strong></>}

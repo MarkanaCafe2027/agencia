@@ -1,27 +1,32 @@
 "use client";
 
 // HU-05: Generar plan ahora, con confirmación. Mientras corre: "Generando…" y enlace a la vista 3D.
+// E3c (D139): en la confirmación se eligen las redes; las sugeridas vienen marcadas, con su motivo.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { llamarApi } from "@/lib/cliente";
+import type { RedPlan } from "@/lib/redes-plan";
 
 export const CONFIRMAR_PLAN =
   "Se generará un plan nuevo para los próximos 7 días. Las piezas en borrador que ya existan se mantienen";
 
-export function GenerarPlan({ marca, enCurso }: { marca: string; enCurso: boolean }) {
+const sugeridas = (redes: RedPlan[]) => redes.filter((r) => r.sugerida).map((r) => r.red);
+
+export function GenerarPlan({ marca, enCurso, redes }: { marca: string; enCurso: boolean; redes: RedPlan[] }) {
   const router = useRouter();
   const [preguntando, setPreguntando] = useState(false);
   const [lanzado, setLanzado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [elegidas, setElegidas] = useState<string[]>(() => sugeridas(redes));
   const generando = enCurso || lanzado;
 
   async function lanzar() {
     setPreguntando(false);
     setError(null);
     try {
-      await llamarApi(`/api/${marca}/ejecuciones`, "POST", { tipo: "plan_semanal" });
+      await llamarApi(`/api/${marca}/ejecuciones`, "POST", { tipo: "plan_semanal", redes: elegidas });
       setLanzado(true);
       router.refresh();
     } catch (e) {
@@ -34,7 +39,10 @@ export function GenerarPlan({ marca, enCurso }: { marca: string; enCurso: boolea
       <button
         type="button"
         disabled={generando}
-        onClick={() => setPreguntando(true)}
+        onClick={() => {
+          setElegidas(sugeridas(redes));
+          setPreguntando(true);
+        }}
         className="rounded-full bg-acento px-4 py-2 font-semibold text-sobre-acento disabled:cursor-not-allowed disabled:opacity-60"
       >
         {generando ? "Generando…" : "Generar plan ahora"}
@@ -47,8 +55,43 @@ export function GenerarPlan({ marca, enCurso }: { marca: string; enCurso: boolea
       {preguntando && (
         <div role="dialog" aria-modal="false" aria-label="Confirmar" className="w-full rounded-xl border-2 border-negro bg-white p-3 text-sm">
           <p>{CONFIRMAR_PLAN}.</p>
-          <div className="mt-2 flex gap-2">
-            <button type="button" onClick={lanzar} className="rounded-full bg-negro px-4 py-1.5 font-semibold text-white">
+          <fieldset className="mt-3" data-testid="redes-plan">
+            <legend className="font-semibold">¿Para qué redes?</legend>
+            {redes.length === 0 ? (
+              <p className="mt-1 text-gris">No hay redes activas. Regístralas en Ajustes antes de generar el plan.</p>
+            ) : (
+              <ul className="mt-1 grid gap-2">
+                {redes.map((r) => (
+                  <li key={r.red}>
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-4 w-4 accent-negro"
+                        checked={elegidas.includes(r.red)}
+                        onChange={(e) =>
+                          setElegidas((ya) => (e.target.checked ? [...ya, r.red] : ya.filter((x) => x !== r.red)))
+                        }
+                      />
+                      <span>
+                        <span className="font-semibold">{r.nombre}</span>
+                        {r.sugerida && <span className="ml-2 rounded-full border-2 border-negro px-2 text-xs font-semibold">Sugerida</span>}
+                        {!r.publica_auto && <span className="ml-2 text-xs text-gris">va a mano</span>}
+                        <span className="block text-gris">{r.motivo}</span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </fieldset>
+          {redes.length > 0 && elegidas.length === 0 && <p className="mt-2 font-semibold">Elige al menos una red.</p>}
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={lanzar}
+              disabled={elegidas.length === 0}
+              className="rounded-full bg-negro px-4 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Generar
             </button>
             <button type="button" onClick={() => setPreguntando(false)} className="rounded-full border-2 border-negro px-4 py-1.5">

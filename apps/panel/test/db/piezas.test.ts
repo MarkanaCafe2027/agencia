@@ -35,6 +35,7 @@ const { db, cerrarPools } = await import('../../lib/db');
 const rutaPieza = await import('../../app/api/[marca]/piezas/[id]/route');
 const rutaAccion = await import('../../app/api/[marca]/piezas/[id]/[accion]/route');
 const rutaEjecuciones = await import('../../app/api/[marca]/ejecuciones/route');
+const { redesParaPlan } = await import('../../lib/redes-plan');
 const rutaSemana = await import('../../app/api/[marca]/semana/route');
 
 /** Lunes 14 de diciembre de 2026, 7:00 en Lima. */
@@ -394,6 +395,41 @@ describe('HU-05 · Generar plan ahora', () => {
     );
     expect((await admin.query('select estado from ejecuciones')).rows).toEqual([{ estado: 'error' }]);
     expect(await hayPlanEnCurso(panel())).toBe(false);
+  });
+
+  describe('E3c · elegir las redes del plan (D139)', () => {
+    const redesDe = async (id: string) => (await admin.query('select redes from ejecuciones where id = $1', [id])).rows[0].redes;
+
+    it('la sugerencia trae cada red activa con su nombre, si se sugiere y por qué', async () => {
+      expect(await redesParaPlan(panel(), AHORA)).toEqual([
+        { red: 'instagram', nombre: 'Instagram', handle: '@markana_cafe', publica_auto: true, sugerida: true, motivo: 'Todavía no hay métricas: empezamos por Instagram y Facebook.' },
+        { red: 'facebook', nombre: 'Facebook', handle: 'Markana Café', publica_auto: true, sugerida: true, motivo: 'Todavía no hay métricas: empezamos por Instagram y Facebook.' },
+        { red: 'google_business', nombre: 'Google Business', handle: 'Markana Café', publica_auto: false, sugerida: false, motivo: 'Todavía no hay métricas: por ahora el foco es Instagram y Facebook.' },
+      ]);
+    });
+
+    it('guarda las redes elegidas en la ejecución, en el orden de la sugerencia', async () => {
+      const id = await generarPlan(panel(), 'markana', async () => {}, ['google_business', 'instagram', 'instagram']);
+      expect(await redesDe(id)).toEqual(['instagram', 'google_business']);
+    });
+
+    it('sin redes en el pedido usa las sugeridas', async () => {
+      const id = await generarPlan(panel(), 'markana', async () => {});
+      expect(await redesDe(id)).toEqual(['instagram', 'facebook']);
+    });
+
+    it('rechaza una lista vacía, una red sin cuenta activa o algo que no es lista, sin crear la ejecución', async () => {
+      await rechaza(generarPlan(panel(), 'markana', async () => {}, []), 400, 'SIN_REDES');
+      await rechaza(generarPlan(panel(), 'markana', async () => {}, ['tiktok']), 400, 'RED_NO_ACTIVA');
+      await rechaza(generarPlan(panel(), 'markana', async () => {}, 'instagram'), 400, 'REDES_INVALIDAS');
+      expect((await admin.query('select count(*)::int as n from ejecuciones')).rows[0].n).toBe(0);
+      const r = await rutaEjecuciones.POST(
+        new Request('http://panel/api', { method: 'POST', body: JSON.stringify({ tipo: 'plan_semanal', redes: ['linkedin'] }) }),
+        { params: Promise.resolve({ marca: 'markana' }) },
+      );
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ error: { codigo: 'RED_NO_ACTIVA', mensaje: 'Estas redes no tienen una cuenta activa: LinkedIn.' } });
+    });
   });
 
   describe('POST /api/markana/ejecuciones con LANZADOR=local', () => {

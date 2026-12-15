@@ -28,7 +28,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | E2c | Ajustes › Medios (HU-29) y Ajustes › Estilo (HU-30) | Hecho el 2026-12-15. `npm run skills:cargar` (cambió el skill del Director) | `8a1c84d` |
 | E2d | Biblioteca: subir fotos, usar una foto tal cual y ver todo (HU-20 a HU-22) | Hecho el 2026-12-15. `npm run db:reset:local`, `npm run referencias:subir` y `docker compose build panel worker-markana` | `5d6f8fb` |
 | E3a | Voces, música y montaje en el worker (Pasos 8.3 a 8.6) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `006_audio.sql`) y `docker compose build worker-markana` | (pendiente) |
-| E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | (pendiente) |
+| E3b | Panel: reproductor con subtítulos (HU-23), Ajustes › Voces (HU-31) y rehacer partes del video | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana` | `2fe5f42` (con D138, `63ec03f`) |
+| E3c | Elegir las redes del plan semanal, con sugerencia (pedido del dueño) | Hecho el 2026-12-15. `npm run db:reset:local` (nuevo `009_redes_plan.sql`) y `docker compose build panel worker-markana` | (pendiente) |
 
 ## Pendientes que no puede hacer Claude Code desde la nube
 
@@ -50,6 +51,7 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
 | Escuchar las voces de Gemini-TTS en `es-US` y elegir las 3 del catálogo (`VOZ_1` a `VOZ_3`) cuando Text-to-Speech esté activo (11.3) | E3a (D127) | Tú + Code |
 | `npm run db:reset:local` (nuevo `007_montaje.sql`) y `docker compose build panel worker-markana`. Luego, con `MEDIOS_MODO=simulado` y la voz encendida en Ajustes › Medios: escuchar una muestra en Ajustes › Voces, abrir un reel y probar Otra voz | E3b | Tú |
 | `npm run db:reset:local` (nuevo `008_cuenta_instagram_markana.sql`) y revisar en Ajustes que la cuenta de Instagram diga `@markana_cafe` | D138 | Tú |
+| `npm run db:reset:local` (nuevo `009_redes_plan.sql`), `docker compose build panel worker-markana` y generar un plan eligiendo solo algunas redes | E3c | Tú |
 | Con las cuentas: copiar los IDs de modelo y el `costo_unidad_usd` de cada proveedor, y hacer la primera llamada real de cada adaptador | E2b | Tú + Code (13.7 a 13.9) |
 
 ## Decisiones
@@ -398,3 +400,21 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Dónde cambió:** `CLAUDE.md`, `markana_marca/tokens.json` y su copia en `packages/estilo/src/tokens.json`, y los datos de prueba.
   - **Base:** `003` ya está en `main`, así que el cambio va en `008_cuenta_instagram_markana.sql`, como en D134. Cambia `marca.reglas.redes.instagram` y la fila de Instagram de `cuentas_sociales` que tenga la cuenta vieja. Una prueba compara la base con `tokens.json`.
   - **Sin cambio:** el hashtag `#MarkanaCafe` y la web `markanacafe.pe` siguen igual.
+- **D139. Elegir las redes del plan semanal, con sugerencia (E3c).** El dueño pidió elegir para qué redes se hace el plan y que el sistema sugiera dónde.
+  - **En el panel:** al pulsar Generar plan ahora, la confirmación muestra una casilla por red activa. Las sugeridas vienen marcadas y con la etiqueta «Sugerida». Cada red dice su motivo en una línea, y las que se publican a mano lo indican. Sin ninguna marcada no se puede generar.
+  - **La sugerencia** son reglas fijas, sin IA y sin costo. Está en la base (`redes_sugeridas()`, en `009_redes_plan.sql`), así el panel y el worker usan las mismas reglas. En orden:
+    1. **LinkedIn va a mano:** se sugiere cada 2 semanas. Cuenta la última pieza aprobada o publicada.
+    2. **Sin métricas** en las últimas 4 semanas: Instagram y Facebook.
+    3. **10 días o más sin publicar:** se sugiere y dice cuántos días.
+    4. **Por rendimiento:** no se sugiere si su alcance promedio por pieza es menos del 30 % del de la mejor red. Si no tiene métricas propias, sí se sugiere.
+  - **Fechas de empresa:** cuando exista el calendario de fechas (HU-17), una fecha de empresa también sugerirá LinkedIn. Esa tabla todavía no existe.
+  - **API:** `POST /api/{marca}/ejecuciones` acepta `redes` (una lista). Sin ella, el plan usa las sugeridas. Errores: `SIN_REDES` (lista vacía), `RED_NO_ACTIVA` (red sin cuenta activa) y `REDES_INVALIDAS` (no es una lista). En ninguno de esos casos se crea la ejecución.
+  - **Registro:** `ejecuciones.redes` guarda las redes de cada plan. El Registro las muestra al abrir la ejecución («Redes: Instagram, LinkedIn»).
+  - **En el worker:**
+    - El plan solo usa las redes de su ejecución. `{{redes_activas}}` del Director lista solo esas.
+    - El pedido al Director nombra cada red con su motivo y si fue sugerida o elegida por el dueño.
+    - Una pieza de otra red se descarta con «no está entre las elegidas para este plan».
+    - Si ninguna red elegida tiene cuenta activa, el plan falla antes de gastar en modelos.
+  - **Plan automático del lunes:** como no hay nadie para elegir, usa las redes sugeridas, o todas las activas si no hay ninguna sugerida. Lo mismo pasa con una ejecución del panel que llegue sin redes.
+  - **De paso:** el filtro de tipos del Registro no tenía «Montaje de video» (E3b). Ya lo tiene.
+  - **Pruebas:** 168 de unidad, 242 de base y 112 de Playwright (1440 y 390 px) en verde, y 0 vulnerabilidades. Una vez falló la prueba del canal en vivo de C3 (una conexión por marca) con la suite completa. Sola pasó 3 de 3 veces: depende del tiempo cuando la máquina está cargada. No la toca E3c.

@@ -9,6 +9,7 @@ import { GenerarPlan } from "@/components/semana/generar-plan";
 import { TarjetaPieza } from "@/components/semana/tarjeta-pieza";
 import { db } from "@/lib/db";
 import { hayPlanEnCurso } from "@/lib/ejecuciones";
+import { redesParaPlan } from "@/lib/redes-plan";
 import { ErrorApi } from "@/lib/errores";
 import { ESTADO_UI } from "@/lib/estados";
 import { esFecha, etiquetaDia, fechaLima, lunesDe, sumarDias } from "@/lib/hora";
@@ -42,11 +43,12 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
   const piezaId = typeof busqueda.pieza === "string" ? busqueda.pieza : undefined;
 
   const pool = db(marca);
-  const [datos, enCurso, reglas, abierta] = await Promise.all([
+  const [datos, enCurso, reglas, abierta, redes] = await Promise.all([
     semana(pool, desde, filtros),
     hayPlanEnCurso(pool),
     reglasEstilo(pool),
     piezaId ? detallePieza(pool, piezaId).catch(() => null) : null,
+    redesParaPlan(pool),
   ]);
 
   const base = { semana: pedida, red: filtros.red, estado: filtros.estado };
@@ -75,7 +77,7 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
       </div>
 
       <div className="mt-4 flex flex-wrap items-start gap-3">
-        <GenerarPlan marca={marca} enCurso={enCurso} />
+        <GenerarPlan marca={marca} enCurso={enCurso} redes={redes} />
         <AprobarTodo marca={marca} desde={datos.desde} hasta={datos.hasta} borradores={borradores} />
       </div>
 
@@ -120,7 +122,7 @@ export default async function Semana({ params, searchParams }: PageProps<"/[marc
           </p>
           <p className="mt-1 text-sm">El plan se genera el lunes a las 7 a.m., o ahora mismo con el botón.</p>
           <div className="mt-3">
-            <GenerarPlan marca={marca} enCurso={enCurso} />
+            <GenerarPlan marca={marca} enCurso={enCurso} redes={redes} />
           </div>
         </div>
       ) : (

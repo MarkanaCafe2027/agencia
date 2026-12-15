@@ -6,6 +6,7 @@
 import type pg from "pg";
 import { ErrorApi } from "./errores";
 import type { Marca } from "./marcas";
+import { elegirRedes, redesParaPlan } from "./redes-plan";
 
 /** Igual que el worker: una ejecución en curso por más de 45 minutos se da por caída. */
 const MINUTOS_CAIDA = 45;
@@ -37,7 +38,14 @@ export async function hayPlanEnCurso(db: pg.Pool): Promise<boolean> {
   return !!rowCount;
 }
 
-export async function generarPlan(db: pg.Pool, marca: Marca, lanzar: Lanzar = lanzarDesdeEntorno): Promise<string> {
+/** HU-05 y E3c: `redes` son las que eligió el dueño; sin ellas, las sugeridas (D139). */
+export async function generarPlan(
+  db: pg.Pool,
+  marca: Marca,
+  lanzar: Lanzar = lanzarDesdeEntorno,
+  redesPedidas?: unknown,
+): Promise<string> {
+  const redes = elegirRedes(redesPedidas, await redesParaPlan(db));
   const c = await db.connect();
   let id: string;
   try {
@@ -54,7 +62,8 @@ export async function generarPlan(db: pg.Pool, marca: Marca, lanzar: Lanzar = la
     );
     if (rowCount) throw new ErrorApi(409, "EJECUCION_EN_CURSO", "Ya se está generando un plan. Espera a que termine.");
     const { rows } = await c.query(
-      `insert into ejecuciones (tipo, estado) values ('plan_semanal', 'en_curso') returning id`,
+      `insert into ejecuciones (tipo, estado, redes) values ('plan_semanal', 'en_curso', $1) returning id`,
+      [redes],
     );
     id = rows[0].id;
     await c.query("commit");

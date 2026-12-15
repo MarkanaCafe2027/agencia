@@ -18,6 +18,25 @@ const MINUTOS_EJECUCION_CAIDA = 45;
 export const CORRECCIONES_ESTILO = 2;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export interface RedSugerida {
+  red: string;
+  handle: string;
+  publica_auto: boolean;
+  sugerida: boolean;
+  motivo: string;
+}
+
+/** E3c (D139): la sugerencia de redes de la base, con la hora del worker. */
+export async function redesSugeridas(db: { query: Dependencias['db']['query'] }, ahora: Date): Promise<RedSugerida[]> {
+  return (await db.query('select * from redes_sugeridas($1)', [ahora])).rows;
+}
+
+/** Las redes de un plan sin elección del dueño: las sugeridas o, si no hay ninguna, todas las activas. */
+export function redesPorDefecto(filas: RedSugerida[]): string[] {
+  const sugeridas = filas.filter((f) => f.sugerida).map((f) => f.red);
+  return sugeridas.length ? sugeridas : filas.map((f) => f.red);
+}
+
 export type ResultadoPlan =
   | { estado: 'omitida'; motivo: string }
   | { estado: 'ok'; ejecucionId: string; piezas: number; descartadas: string[]; conMedios: number }
@@ -27,7 +46,7 @@ export type ResultadoPlan =
  * Crea la ejecución (o toma la que creó el panel, si llega EJECUCION_ID) y devuelve su id;
  * null si ya hay otro plan_semanal en curso.
  */
-async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
+async function iniciarEjecucion(deps: Dependencias): Promise<{ id: string; redes: string[]; sugerencia: RedSugerida[] } | null> {
   const cliente = await deps.db.connect();
   try {
     await cliente.query('begin');
@@ -38,16 +57,23 @@ async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
          and iniciada_en < now() - make_interval(mins => $1)`,
       [MINUTOS_EJECUCION_CAIDA],
     );
+    const sugerencia = await redesSugeridas(cliente, deps.ahora());
     // Generar plan ahora (HU-05): el panel ya creó la ejecución y pasa su id.
     const propia = deps.variables.EJECUCION_ID;
     if (propia && UUID.test(propia)) {
-      const { rowCount: valida } = await cliente.query(
-        `select 1 from ejecuciones where id = $1 and tipo = 'plan_semanal' and estado = 'en_curso'`,
+      const { rows: valida } = await cliente.query(
+        `select redes from ejecuciones where id = $1 and tipo = 'plan_semanal' and estado = 'en_curso'`,
         [propia],
       );
-      if (valida) {
+      if (valida.length) {
+        // E3c: las redes que eligió el dueño; si la ejecución no las trae, las sugeridas.
+        let redes: string[] | null = valida[0].redes;
+        if (!redes?.length) {
+          redes = redesPorDefecto(sugerencia);
+          await cliente.query(`update ejecuciones set redes = $2 where id = $1`, [propia, redes]);
+        }
         await cliente.query('commit');
-        return propia;
+        return { id: propia, redes, sugerencia };
       }
     }
     const { rowCount } = await cliente.query(
@@ -57,11 +83,14 @@ async function iniciarEjecucion(deps: Dependencias): Promise<string | null> {
       await cliente.query('rollback');
       return null;
     }
+    // El plan automático (sin nadie que elija) usa las redes sugeridas.
+    const redes = redesPorDefecto(sugerencia);
     const { rows } = await cliente.query(
-      `insert into ejecuciones (tipo, estado) values ('plan_semanal', 'en_curso') returning id`,
+      `insert into ejecuciones (tipo, estado, redes) values ('plan_semanal', 'en_curso', $1) returning id`,
+      [redes],
     );
     await cliente.query('commit');
-    return rows[0].id;
+    return { id: rows[0].id, redes, sugerencia };
   } catch (e) {
     await cliente.query('rollback').catch(() => {});
     throw e;
@@ -144,13 +173,14 @@ async function guardarPiezas(deps: Dependencias, ejecucionId: string, piezas: Pi
 }
 
 export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
-  const ejecucionId = await iniciarEjecucion(deps);
-  if (!ejecucionId) {
+  const inicio = await iniciarEjecucion(deps);
+  if (!inicio) {
     const motivo = 'Ya hay un plan_semanal en curso: esta ejecución termina sin hacer nada.';
     deps.log.info(motivo);
     return { estado: 'omitida', motivo };
   }
-  deps.log.info(`plan_semanal ${ejecucionId}: empieza (${deps.marca}).`);
+  const { id: ejecucionId, redes, sugerencia } = inicio;
+  deps.log.info(`plan_semanal ${ejecucionId}: empieza (${deps.marca}), redes: ${redes.join(', ')}.`);
 
   let nombreMarca = deps.marca as string;
   try {
@@ -158,21 +188,24 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
       'select distinct on (red) red, id from cuentas_sociales where activa order by red, id',
     );
     if (!cuentasFilas.length) throw new ErrorPlan('No hay cuentas sociales activas: registra al menos una en cuentas_sociales.');
-    const cuentas = new Map<string, string>(cuentasFilas.map((c) => [c.red, c.id]));
+    // E3c: solo las redes de este plan.
+    const cuentas = new Map<string, string>(cuentasFilas.filter((c) => redes.includes(c.red)).map((c) => [c.red, c.id]));
+    if (!cuentas.size) throw new ErrorPlan(`Ninguna de las redes elegidas (${redes.join(', ')}) tiene cuenta activa.`);
 
-    const { valores, reglas } = await cargarValores(deps);
+    const { valores, reglas } = await cargarValores(deps, redes);
     nombreMarca = valores.marca;
     let agentes = await cargarAgentes(deps.db, valores);
 
     await correrAnalista(deps, ejecucionId, agentes.get('analista'));
     // El reporte del Analista recién hecho entra a {{reporte_analista}}.
-    const recargado = await cargarValores(deps);
+    const recargado = await cargarValores(deps, redes);
     agentes = await cargarAgentes(deps.db, recargado.valores);
 
     const hoy = fechaLima(deps.ahora());
     const pedido =
       `Arma el plan de publicaciones de ${recargado.valores.semana}. ` +
-      `Entre 5 y 10 piezas, con fechas de ${hoy} en adelante y como máximo 7 días después.`;
+      `Entre 5 y 10 piezas, con fechas de ${hoy} en adelante y como máximo 7 días después. ` +
+      `Esta semana solo para estas redes: ${textoRedes(redes, sugerencia)}.`;
     const plan = await correrDirector(deps, ejecucionId, agentes, pedido, hoy);
 
     const listas: Pieza[] = [];
@@ -180,7 +213,11 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     const encendidos = await mediosEncendidos(deps, deps.medios ?? opcionesMediosDesdeEntorno());
     for (const pieza of plan.piezas) {
       if (!cuentas.has(pieza.red)) {
-        descartadas.push(`«${pieza.idea}»: la red ${pieza.red} no tiene cuenta activa`);
+        descartadas.push(
+          cuentasFilas.some((c) => c.red === pieza.red)
+            ? `«${pieza.idea}»: la red ${pieza.red} no está entre las elegidas para este plan`
+            : `«${pieza.idea}»: la red ${pieza.red} no tiene cuenta activa`,
+        );
         continue;
       }
       // HU-29 CA3: con el video apagado, ninguna pieza de video entra al plan.
@@ -227,4 +264,14 @@ export async function planSemanal(deps: Dependencias): Promise<ResultadoPlan> {
     await avisar(deps.db, 'error', `${nombreMarca}: el plan semanal falló. ${motivo}`, `/registro?ejecucion=${ejecucionId}`);
     return { estado: 'error', ejecucionId, motivo };
   }
+}
+
+/** «instagram (motivo), facebook (motivo)» para el pedido al Director. */
+function textoRedes(redes: string[], sugerencia: RedSugerida[]): string {
+  return redes
+    .map((r) => {
+      const s = sugerencia.find((f) => f.red === r);
+      return s ? `${r} (${s.sugerida ? 'sugerida' : 'elegida por el dueño'}: ${s.motivo})` : r;
+    })
+    .join(', ');
 }

@@ -78,16 +78,21 @@ function productosTexto(productos: unknown): string {
   return lineas.join('\n');
 }
 
-export async function cargarValores(deps: Dependencias): Promise<{ valores: ValoresMarcadores; reglas: ReglasEstilo }> {
+/** `redes`: solo esas redes en {{redes_activas}} (plan semanal, E3c); sin ella, todas las activas. */
+export async function cargarValores(
+  deps: Dependencias,
+  redes?: string[],
+): Promise<{ valores: ValoresMarcadores; reglas: ReglasEstilo }> {
   const { db } = deps;
   const { rows: marcas } = await db.query('select * from marca');
   const marca = marcas[0];
   if (!marca) throw new Error('La tabla marca está vacía: corre 003_marca_<marca>.sql.');
   const r = (marca.reglas ?? {}) as Record<string, any>;
 
-  const { rows: cuentas } = await db.query(
+  const { rows: todas } = await db.query(
     'select red, handle, publica_auto from cuentas_sociales where activa order by red',
   );
+  const cuentas = redes ? todas.filter((c) => redes.includes(c.red)) : todas;
   const reglas = await cargarReglasEstilo(db);
 
   const { rows: reportes } = await db.query(

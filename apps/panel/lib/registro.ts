@@ -6,7 +6,7 @@ import { ErrorApi } from "./errores";
 import { gastoDelMes, tablaExiste, type GastoMes } from "./gasto";
 import { esFecha } from "./hora";
 
-export const TIPOS_EJECUCION = ["plan_semanal", "metricas", "respuestas", "pieza_foto"] as const;
+export const TIPOS_EJECUCION = ["plan_semanal", "metricas", "respuestas", "pieza_foto", "montaje"] as const;
 export const ESTADOS_EJECUCION = ["en_curso", "ok", "error"] as const;
 export const POR_PAGINA = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -79,6 +79,8 @@ export interface EjecucionRegistro {
   pasos: number;
   costo_modelos_usd: number;
   costo_medios_usd: number;
+  /** E3c: redes del plan semanal (elegidas o sugeridas); null en las demás tareas. */
+  redes: string[] | null;
 }
 
 function ejecucionDesde(r: Record<string, unknown>): EjecucionRegistro {
@@ -94,11 +96,12 @@ function ejecucionDesde(r: Record<string, unknown>): EjecucionRegistro {
     pasos: Number(r.pasos),
     costo_modelos_usd: Math.round(Number(r.costo_modelos) * 100000) / 100000,
     costo_medios_usd: Math.round(Number(r.costo_medios) * 10000) / 10000,
+    redes: (r.redes as string[] | null) ?? null,
   };
 }
 
 const SELECT_EJECUCION = (medios: string) => `
-  select e.id, e.tipo, e.estado, e.iniciada_en, e.terminada_en,
+  select e.id, e.tipo, e.estado, e.iniciada_en, e.terminada_en, e.redes,
          (select count(*) from pasos_ejecucion pe where pe.ejecucion_id = e.id) as pasos,
          (select coalesce(sum(pe.costo_usd), 0) from pasos_ejecucion pe where pe.ejecucion_id = e.id) as costo_modelos,
          ${medios} as costo_medios
