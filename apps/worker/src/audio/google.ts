@@ -6,6 +6,7 @@ import { credencialesGoogle, urlModelo } from '../medios/vertex.js';
 import { pedirJson, type EntornoMedios } from '../medios/http.js';
 import { ErrorMedios, type DatosProveedor } from '../medios/tipos.js';
 import { type GeneradorMusica, type GeneradorVoz, type PedidoVoz } from './tipos.js';
+import { randomInt } from 'node:crypto';
 import { pareceIngles } from './idioma.js';
 
 const TTS = 'https://texttospeech.googleapis.com/v1/text:synthesize';
@@ -56,9 +57,20 @@ export function chirp3(p: DatosProveedor, entorno: EntornoMedios): GeneradorVoz 
   };
 }
 
+/** Semilla al azar para Lyria (de 1 a 2^31 - 1). */
+export function semillaAlAzar(): number {
+  return randomInt(1, 2 ** 31);
+}
+
+/** Intentos de Lyria dentro de una misma pista si bloquea su música por parecerse a otra (D164). */
+export const INTENTOS_LYRIA_RECITACION = 2;
+
 /** Lyria en Vertex AI: una pista instrumental de unos 30 s, sin voces cantadas. Lyria 2 solo está
- * en la región global (D155): LYRIA_REGION la cambia si Google la abre en otra. */
-export function lyria(p: DatosProveedor, entorno: EntornoMedios): GeneradorMusica {
+ * en la región global (D155): LYRIA_REGION la cambia si Google la abre en otra.
+ * Cada llamada lleva una semilla distinta y ya no manda sample_count (D164): sin semilla, el mismo
+ * prompt daba la misma pista, y si Lyria la bloqueaba por «recitation checks» el reintento fallaba
+ * igual. Con ese bloqueo, prueba otra vez con otra semilla antes de dar el error. */
+export function lyria(p: DatosProveedor, entorno: EntornoMedios, semilla: () => number = semillaAlAzar): GeneradorMusica {
   const cred = credencialesGoogle(entorno);
   return {
     async componer(pedido) {
@@ -68,15 +80,28 @@ export function lyria(p: DatosProveedor, entorno: EntornoMedios): GeneradorMusic
       }
       const region = entorno.env.LYRIA_REGION?.trim() || 'global';
       const url = `${urlModelo(region, await cred.proyecto(), p.modelo)}:predict`;
-      const r = await pedirJson<{ predictions?: { bytesBase64Encoded?: string; audioContent?: string }[] }>(entorno, url, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          instances: [{ prompt: `${pedido.prompt}. Instrumental only.`, negative_prompt: 'vocals, singing, lyrics, speech, harsh, distorted' }],
-          parameters: { sample_count: 1 },
-        }),
-        quien: p.nombre,
-      });
+      let r: { predictions?: { bytesBase64Encoded?: string; audioContent?: string }[] } | undefined;
+      for (let intento = 1; !r; intento++) {
+        try {
+          r = await pedirJson(entorno, url, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              instances: [
+                {
+                  prompt: `${pedido.prompt}. Instrumental only.`,
+                  negative_prompt: 'vocals, singing, lyrics, speech, harsh, distorted',
+                  seed: semilla(),
+                },
+              ],
+              parameters: {},
+            }),
+            quien: p.nombre,
+          });
+        } catch (e) {
+          if (intento >= INTENTOS_LYRIA_RECITACION || !/recitation/i.test((e as Error).message)) throw e;
+        }
+      }
       const b64 = r.predictions?.map((x) => x.bytesBase64Encoded ?? x.audioContent).find(Boolean);
       if (!b64) throw new ErrorMedios('FALLO', `${p.nombre} no devolvió música`);
       // Una pista de 30 s alcanza para un video de 15 s; se cobra por pista.

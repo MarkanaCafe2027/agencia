@@ -70,7 +70,7 @@ describe('voces y música con respuestas grabadas', () => {
 
   it('Lyria: siempre instrumental, sin voces, y se cobra por pista', async () => {
     const { entorno, vistos, pendientes, proveedor } = reproducir(leerGrabacion('vertex_lyria'), archivos);
-    const r = await lyria(proveedor, entorno).componer({ prompt: 'Lo-fi cálido, 85 bpm, guitarra suave', segundos: 30 });
+    const r = await lyria(proveedor, entorno).componer({ prompt: 'Warm lo-fi, 85 bpm, soft guitar', segundos: 30 });
     expect(pendientes).toEqual([]);
     expect(r).toMatchObject({ mime: 'audio/wav', costoUsd: 0.06 });
     // Lyria 2 solo está en la región global (D155).
@@ -78,6 +78,9 @@ describe('voces y música con respuestas grabadas', () => {
     const inst = vistos.at(-1)!.cuerpo.instances[0];
     expect(inst.prompt).toMatch(/Instrumental only\.$/);
     expect(inst.negative_prompt).toMatch(/vocals/);
+    // D163 y D164: el prompt va en inglés y cada llamada lleva su semilla, sin sample_count.
+    expect(Number.isInteger(inst.seed)).toBe(true);
+    expect(vistos.at(-1)!.cuerpo.parameters).toEqual({});
   });
 });
 
