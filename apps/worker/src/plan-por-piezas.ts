@@ -6,6 +6,7 @@
 // esa ronda todavía no la aprueba, la pieza queda con alerta.
 
 import { z } from 'zod';
+import { pareceIngles } from './audio/idioma.js';
 import { llamarAgente } from './especialista.js';
 import { extraerJson } from './json.js';
 import { esquemaPieza, fallosDePieza, type Ficha, type Pieza } from './piezas.js';
@@ -100,6 +101,17 @@ export function validarParte(
       if (d !== undefined && (d < 10 || d > 15)) return { ok: false, error: `el video dura ${d} s: tiene que durar de 10 a 15 segundos` };
       return { ok: true, valor: r.data };
     }
+    case 'productor_audio': {
+      const r = objeto.safeParse(crudo);
+      if (!r.success) return { ok: false, error: errorZod(r.error) };
+      // Lyria solo acepta inglés (D163): si la música viene en otro idioma, se pide la corrección.
+      const musica = (r.data as Record<string, unknown>).musica;
+      const prompt = typeof musica === 'string' ? musica : (musica as { prompt?: unknown } | undefined)?.prompt;
+      if (typeof prompt === 'string' && prompt.trim() && !pareceIngles(prompt)) {
+        return { ok: false, error: 'el prompt de la música tiene que estar en inglés: el generador de música (Lyria) solo acepta inglés' };
+      }
+      return { ok: true, valor: r.data };
+    }
     default: {
       const r = objeto.safeParse(crudo);
       return r.success ? { ok: true, valor: r.data } : { ok: false, error: errorZod(r.error) };
@@ -131,7 +143,7 @@ function queHacer(agente: Especialista, f: Ficha): string {
     case 'productor_video':
       return 'Escribe el guion del video: de 10 a 15 segundos, con sus escenas, la locución y la música.';
     case 'productor_audio':
-      return 'Prepara las voces y la música del guion.';
+      return 'Prepara las voces y la música del guion. El prompt de la música va en inglés: el generador solo lo entiende así.';
     case 'editor_video':
       return 'Prepara el montaje: subtítulos, cierre con el logo y el texto del cierre. La lista de cortes la arma el worker.';
   }

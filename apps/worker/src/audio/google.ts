@@ -6,6 +6,7 @@ import { credencialesGoogle, urlModelo } from '../medios/vertex.js';
 import { pedirJson, type EntornoMedios } from '../medios/http.js';
 import { ErrorMedios, type DatosProveedor } from '../medios/tipos.js';
 import { type GeneradorMusica, type GeneradorVoz, type PedidoVoz } from './tipos.js';
+import { pareceIngles } from './idioma.js';
 
 const TTS = 'https://texttospeech.googleapis.com/v1/text:synthesize';
 
@@ -61,6 +62,10 @@ export function lyria(p: DatosProveedor, entorno: EntornoMedios): GeneradorMusic
   const cred = credencialesGoogle(entorno);
   return {
     async componer(pedido) {
+      // Con español, Lyria responde 400: mejor un error claro sin llamarla (D163).
+      if (!pareceIngles(pedido.prompt)) {
+        throw new ErrorMedios('FALLO', `${p.nombre} solo acepta el prompt de la música en inglés, y este no lo está: «${pedido.prompt.slice(0, 80)}»`);
+      }
       const region = entorno.env.LYRIA_REGION?.trim() || 'global';
       const url = `${urlModelo(region, await cred.proyecto(), p.modelo)}:predict`;
       const r = await pedirJson<{ predictions?: { bytesBase64Encoded?: string; audioContent?: string }[] }>(entorno, url, {
