@@ -137,6 +137,12 @@ Acciones:
  Reproducir           En piezas con video o audio, escuchas las voces y la
                       música antes de aprobar
 
+ Grabar mi voz        En piezas con video, ves el texto de cada línea del
+                      guion para leerlo: grabas con el micrófono o subes
+                      un audio, lo escuchas y, con todas las líneas
+                      grabadas, pulsas Montar con mi voz. El video se arma
+                      con tu voz en lugar de la voz de IA
+
 
 También puedes aprobar todo lo que no tenga alertas.
 
@@ -218,7 +224,13 @@ P8 · Ajustes
     skill.
     Medios: proveedor de imagen, video, voz y música (Vertex, FLUX, Kling, ElevenLabs)
     con su interruptor y límite de gasto mensual.
-    Voces: las voces de narradora, barista y cliente, con un botón para escucharlas.
+    Voces: las voces de narradora, barista y cliente, con un botón para escucharlas. En
+    Mis voces guardas cada voz de tus proveedores con un nombre (por ejemplo, el ID de una
+    voz clonada en ElevenLabs como "Voz de Ana"); en cada papel la eliges por ese nombre y
+    el ID no se muestra. Una voz en uso no se puede borrar. Usa una voz real solo con el
+    permiso de esa persona.
+    Grabo yo las voces: con esta opción, los videos del plan salen sin voz de IA y con el
+    aviso «Falta grabar tu voz»; en cada pieza usas Grabar mi voz.
     Estilo: máximo de emojis, hashtags y exclamaciones, y frases prohibidas.
     Redes: cuentas conectadas y si cada una publica sola o con paquete.
 

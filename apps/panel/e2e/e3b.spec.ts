@@ -123,6 +123,33 @@ test.describe("HU-23 · Ver y escuchar los medios de la pieza", () => {
     await expect(medios.getByRole("button", { name: "Otra música" })).toBeDisabled();
   });
 
+  test("D172 · Grabar mi voz: subir la voz de cada línea y montar el video con ella", async ({ page }) => {
+    const id = await piezaConVideo();
+    await page.goto(`/markana/pieza/${id}`);
+    const grabar = page.getByTestId("grabar-mi-voz");
+    const lineas = grabar.getByTestId("linea-grabar");
+    await expect(lineas).toHaveCount(2);
+    await expect(lineas.first()).toContainText("«Llevamos el café a tu evento.»");
+    await expect(lineas.nth(1)).toContainText("«Reserva tu fecha.»");
+    const montar = grabar.getByRole("button", { name: "Montar con mi voz" });
+    await expect(montar).toBeDisabled();
+    await expect(grabar).toContainText("Falta grabar 2 de 2 líneas.");
+
+    for (const n of [1, 2]) {
+      await grabar.getByLabel(`Subir audio de la línea ${n}`).setInputFiles({ name: `linea-${n}.wav`, mimeType: "audio/wav", buffer: wav() });
+      await expect(lineas.nth(n - 1)).toHaveAttribute("data-grabada", "si");
+    }
+    await expect(grabar.getByLabel("Tu grabación de la línea 1")).toHaveAttribute("src", /ruta=grabaciones%2F/);
+    await expect(grabar).toContainText("Todas las líneas están grabadas.");
+    const { rows } = await conAdmin((c) => c.query("select linea, tipo from grabaciones_voz where pieza_id = $1 order by linea", [id]));
+    expect(rows).toEqual([{ linea: 0, tipo: "audio/wav" }, { linea: 1, tipo: "audio/wav" }]);
+    // En el celular entra sin scroll horizontal.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await montar.click();
+    await expect(page.getByTestId("medios-pieza").getByRole("status")).toHaveText("Rehaciendo el video. Tarda unos minutos; te avisamos en la campana.");
+  });
+
   test("tu foto tal cual: tú decides la etiqueta; sin video no hay botones para rehacer", async ({ page }) => {
     const id = await conAdmin(async (c) => {
       const { rows } = await c.query(
@@ -154,6 +181,8 @@ test.describe("HU-31 · Ajustes › Voces", () => {
                  voz_id = case clave when 'narradora' then 'es-US-Chirp3-HD-Kore' when 'barista' then 'es-US-Chirp3-HD-Puck' else 'es-US-Chirp3-HD-Leda' end,
                  muestra_firma = null, muestra_archivo = null, muestra_estado = null, muestra_error = null, muestra_pedida_en = null`),
     );
+    await conAdmin((c) => c.query(`truncate voces_guardadas`)); // D170
+    await conAdmin((c) => c.query(`update marca set voces_propias = false`)); // D172
   });
 
   test("las tres voces; cambiar la del barista y guardar; la muestra en caché suena al instante", async ({ page }) => {
@@ -181,9 +210,17 @@ test.describe("HU-31 · Ajustes › Voces", () => {
     await narradora.getByRole("button", { name: "Escuchar muestra" }).click();
     await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.readyState)).toBeGreaterThan(0);
 
+    // D170: la voz de ElevenLabs se guarda en Mis voces con un nombre y se elige por ese nombre.
+    const mis = page.getByTestId("mis-voces");
+    await mis.getByLabel("Nombre de la voz nueva").fill("Voz de prueba");
+    await mis.getByLabel("Proveedor de la voz nueva").selectOption("elevenlabs");
+    await mis.getByLabel("ID de la voz nueva").fill("pNInz6obpgDQGcFmaJgB");
+    await mis.getByRole("button", { name: "Guardar en Mis voces" }).click();
+    await expect(mis.getByRole("status")).toHaveText("«Voz de prueba» quedó en Mis voces. Ya puedes elegirla en cada papel.");
+
     const barista = page.getByTestId("voz-barista");
     await barista.getByLabel("Proveedor de Barista").selectOption("elevenlabs");
-    await barista.getByLabel("Voz de Barista").fill("pNInz6obpgDQGcFmaJgB");
+    await barista.getByLabel("Voz de Barista").selectOption({ label: "Voz de prueba" });
     await expect(barista.getByRole("button", { name: "Escuchar muestra" })).toBeDisabled();
     await expect(barista.getByText("Guarda el cambio para escuchar la nueva voz.")).toBeVisible();
     await barista.getByRole("button", { name: "Guardar voz" }).click();
@@ -192,10 +229,29 @@ test.describe("HU-31 · Ajustes › Voces", () => {
       async (c) => (await c.query(`select p.clave, v.voz_id from voces v join proveedores_medios p on p.id = v.proveedor_id where v.clave = 'barista'`)).rows[0],
     );
     expect(fila).toEqual({ clave: "elevenlabs", voz_id: "pNInz6obpgDQGcFmaJgB" });
+    // D170: el papel muestra el nombre, Mis voces dice quién la usa y el ID no aparece en la pantalla.
+    await expect(barista.getByTestId("voz-actual")).toContainText("Voz de prueba");
+    await expect(mis.getByTestId("mi-voz")).toContainText("En uso: Barista");
+    await expect(mis.getByRole("button", { name: "Borrar" })).toBeDisabled();
+    await expect(page.locator("main")).not.toContainText("pNInz6obpgDQGcFmaJgB");
+    // En el celular, Mis voces entra en la pantalla sin scroll horizontal.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
     // Sin muestra: se pide al worker (el de mentira acepta y no genera nada).
     await barista.getByRole("button", { name: "Escuchar muestra" }).click();
     await expect(barista.getByRole("button", { name: "Generando muestra…" })).toBeDisabled();
+  });
+
+  test("D172 · «Grabo yo las voces» se activa en Ajustes y lo explica", async ({ page }) => {
+    await page.goto("/markana/ajustes#voces");
+    const bloque = page.getByTestId("voces-propias");
+    const interruptor = bloque.getByRole("switch", { name: "Grabo yo las voces" });
+    await expect(interruptor).toHaveAttribute("aria-checked", "false");
+    await interruptor.click();
+    await expect(interruptor).toHaveAttribute("aria-checked", "true");
+    await expect(bloque).toContainText("«Falta grabar tu voz»");
+    const { rows } = await conAdmin((c) => c.query("select voces_propias from marca"));
+    expect(rows[0].voces_propias).toBe(true);
   });
 });
 

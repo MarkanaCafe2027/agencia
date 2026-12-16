@@ -3,12 +3,13 @@
 // HU-23: ver y escuchar los medios en el detalle de la pieza. Imagen a tamaño real o carrusel;
 // para video, reproductor con controles, subtítulos activables y botón de silencio. Debajo, el
 // guion con la voz de cada línea, la música y la duración, y el interruptor Etiqueta de IA. En
-// borrador: Otra voz, Otra música y Volver a montar (E3b, D135).
+// borrador: Otra voz, Otra música y Volver a montar (E3b, D135), y Grabar mi voz (D172).
 
 import { SENAL_ESTADO } from "@agencia/estilo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { llamarApi } from "@/lib/cliente";
 import type { MediosPieza, Parte } from "@/lib/medios-pieza";
+import { GrabarMiVoz } from "./grabar-voz";
 
 const NOMBRE_VOZ: Record<string, string> = { narradora: "Narradora", barista: "Barista", cliente: "Cliente" };
 const BOTONES: { parte: Parte; texto: string; accion: keyof MediosPieza["acciones"] }[] = [
@@ -265,6 +266,21 @@ export function MediosDePieza({ marca, piezaId, aspecto = null }: { marca: strin
             </p>
           )}
         </div>
+      )}
+
+      {m.grabar_voz?.editable && (
+        <GrabarMiVoz
+          marca={marca}
+          piezaId={piezaId}
+          lineas={m.grabar_voz.lineas}
+          completas={m.grabar_voz.completas}
+          puedeMontar={m.acciones.mi_voz}
+          montando={enCurso || ocupado}
+          alCambiar={async () => {
+            await cargar();
+          }}
+          montar={() => void rehacer("mi_voz")}
+        />
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">

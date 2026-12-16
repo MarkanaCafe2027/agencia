@@ -10,6 +10,8 @@ import { lanzarDesdeEntorno, type Lanzar } from "./ejecuciones";
 import { ErrorApi } from "./errores";
 import { urlFirmada } from "./firmas";
 import type { Marca } from "./marcas";
+import { leerVocesPropias } from "./grabaciones";
+import { listarGuardadas, type VozGuardada } from "./voces-guardadas";
 
 /** Si el worker no responde en este tiempo, la muestra se da por fallida. */
 const SEGUNDOS_MUESTRA_MAX = 120;
@@ -55,6 +57,8 @@ export interface FilaVoz {
   proveedor: string;
   proveedor_nombre: string;
   voz_id: string;
+  /** D170: el nombre de la voz en «Mis voces», si está guardada. */
+  nombre_voz: string | null;
   idioma: string;
   estilo: string | null;
   muestra: Muestra;
@@ -74,6 +78,7 @@ interface Fila {
   proveedor: string;
   proveedor_nombre: string;
   voz_id: string;
+  nombre_voz: string | null;
   idioma: string;
   estilo: string | null;
   muestra_firma: string | null;
@@ -83,9 +88,11 @@ interface Fila {
   muestra_pedida_en: Date | null;
 }
 
-const SELECT = `select v.clave, v.descripcion, p.clave as proveedor, p.nombre as proveedor_nombre, v.voz_id, v.idioma, v.estilo,
+const SELECT = `select v.clave, v.descripcion, p.clave as proveedor, p.nombre as proveedor_nombre, v.voz_id, g.nombre as nombre_voz, v.idioma, v.estilo,
                        v.muestra_firma, v.muestra_archivo, v.muestra_estado, v.muestra_error, v.muestra_pedida_en
-                  from voces v join proveedores_medios p on p.id = v.proveedor_id where v.activa`;
+                  from voces v join proveedores_medios p on p.id = v.proveedor_id
+                  left join voces_guardadas g on g.proveedor_id = v.proveedor_id and g.voz_id = v.voz_id
+                 where v.activa`;
 
 /** Resumen de la voz actual: si cambia el proveedor, la voz, el idioma o el estilo, la muestra vieja no vale. */
 export function firmaDe(v: Pick<Fila, "proveedor" | "voz_id" | "idioma" | "estilo">): string {
@@ -110,6 +117,7 @@ const aFila = (marca: Marca, f: Fila, ahora: number): FilaVoz => ({
   proveedor: f.proveedor,
   proveedor_nombre: f.proveedor_nombre,
   voz_id: f.voz_id,
+  nombre_voz: f.nombre_voz,
   idioma: f.idioma,
   estilo: f.estilo,
   muestra: muestraDe(marca, f, ahora),
@@ -121,16 +129,24 @@ async function fila(db: pg.Pool, clave: string): Promise<Fila> {
   return rows[0];
 }
 
-export async function listarVoces(db: pg.Pool, marca: Marca, ahora = Date.now()): Promise<{ voces: FilaVoz[]; proveedores: ProveedorVoz[] }> {
-  const [voces, proveedores] = await Promise.all([
+export async function listarVoces(
+  db: pg.Pool,
+  marca: Marca,
+  ahora = Date.now(),
+): Promise<{ voces: FilaVoz[]; proveedores: ProveedorVoz[]; guardadas: VozGuardada[]; voces_propias: boolean }> {
+  const [voces, proveedores, guardadas, vocesPropias] = await Promise.all([
     db.query<Fila>(`${SELECT} order by case v.clave when 'narradora' then 1 when 'barista' then 2 when 'cliente' then 3 else 4 end, v.clave`),
     db.query(
       `select clave, nombre, modelo, costo_unidad_usd from proveedores_medios
         where tipo = 'voz' and activo and clave not like 'simulado\\_%' order by nombre`,
     ),
+    listarGuardadas(db),
+    leerVocesPropias(db),
   ]);
   return {
     voces: voces.rows.map((f) => aFila(marca, f, ahora)),
+    guardadas,
+    voces_propias: vocesPropias,
     proveedores: proveedores.rows.map((p) => {
       const faltas = [
         !p.modelo || /^MODELO_/.test(p.modelo) ? "falta el ID del modelo" : null,

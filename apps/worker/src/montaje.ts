@@ -3,6 +3,8 @@
 //   musica   «Otra música»: una pista nueva con el mismo prompt; se conservan las voces.
 //   montaje  «Volver a montar»: mismas voces y música, render nuevo (por ejemplo, después de
 //            subir el logo o de cambiar una voz en Ajustes).
+//   mi_voz   «Montar con mi voz» (D172): las grabaciones del dueño en lugar de las voces con IA;
+//            se conserva la música. Hace falta una grabación por cada línea del guion.
 // Los clips no se vuelven a generar: se usan los del último montaje (D135).
 
 import { almacenDesdeEntorno } from './almacen.js';
@@ -15,10 +17,12 @@ import type { Edl, VozEntrada } from './editor/edl.js';
 import { llamarAgente } from './especialista.js';
 import type { Mensaje } from './ia.js';
 import { extraerJson } from './json.js';
+import { duracion } from './medios/ffmpeg.js';
 import { elegirProveedores, formatoDePieza, opcionesMediosDesdeEntorno, type Eleccion, type TipoConfig } from './medios/index.js';
+import { lineasSinGrabar, vocesDeGrabaciones, type Grabacion } from './voz-propia.js';
 import type { ConfigAgente, Dependencias } from './tipos.js';
 
-export const PARTES = { voz: 'otra_voz', musica: 'otra_musica', montaje: 'volver_a_montar' } as const satisfies Record<string, OrigenMontaje>;
+export const PARTES = { voz: 'otra_voz', musica: 'otra_musica', montaje: 'volver_a_montar', mi_voz: 'mi_voz' } as const satisfies Record<string, OrigenMontaje>;
 export type Parte = keyof typeof PARTES;
 
 export type ResultadoMontaje =
@@ -26,7 +30,7 @@ export type ResultadoMontaje =
   | { estado: 'error'; motivo: string; ejecucionId?: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const NOMBRE: Record<Parte, string> = { voz: 'con otra voz', musica: 'con otra música', montaje: 'montado otra vez' };
+const NOMBRE: Record<Parte, string> = { voz: 'con otra voz', musica: 'con otra música', montaje: 'montado otra vez', mi_voz: 'con tu voz' };
 
 const json = (v: unknown): Record<string, unknown> => {
   if (!v) return {};
@@ -101,7 +105,7 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
     nombreMarca = valores.marca;
     const parte = variables.PARTE as Parte;
     if (!UUID.test(piezaId)) throw new Error('Falta PIEZA_ID o no es válido.');
-    if (!(parte in PARTES)) throw new Error('PARTE debe ser voz, musica o montaje.');
+    if (!(parte in PARTES)) throw new Error('PARTE debe ser voz, musica, montaje o mi_voz.');
 
     const { rows } = await db.query(`select id, idea, formato, estado, guion_video, prompt_imagen, medios_de from piezas where id = $1`, [piezaId]);
     const pieza = rows[0];
@@ -127,7 +131,22 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
     const opciones = deps.medios ?? opcionesMediosDesdeEntorno();
     const elecciones = new Map<TipoConfig, Eleccion>();
     const previo: Previo = {};
-    if (parte === 'voz') {
+    const almacen = deps.almacen ?? almacenDesdeEntorno(deps.marca);
+    if (parte === 'mi_voz') {
+      // D172: una grabación del dueño por cada línea del guion; se conserva la música.
+      const lineas = lineasDeVoz(datos.audio, datos.guion);
+      if (!lineas.length) throw new Error('El guion de este video no tiene locución.');
+      const { rows: grabaciones } = await db.query<Grabacion>(
+        `select linea, archivo from grabaciones_voz where pieza_id = $1 order by linea`,
+        [piezaId],
+      );
+      const faltan = lineasSinGrabar(lineas, grabaciones);
+      if (faltan.length) throw new Error(`Falta grabar ${faltan.length === 1 ? 'la línea' : 'las líneas'} ${faltan.map((i) => i + 1).join(', ')} de tu voz.`);
+      const segundos = new Map<string, number>();
+      for (const g of grabaciones) segundos.set(g.archivo, await duracion(await almacen.leer(g.archivo)));
+      previo.voces = vocesDeGrabaciones(lineas, grabaciones, segundos);
+      previo.musica = musicaPrevia ? { archivo: musicaPrevia.archivo } : null;
+    } else if (parte === 'voz') {
       elecciones.set('voz', await elegirProveedores(deps, 'voz', opciones));
       if (!elecciones.get('voz')!.habilitado) throw new Error('La voz está apagada en Ajustes › Medios.');
       if (!lineasDeVoz(datos.audio, datos.guion).length) throw new Error('El guion de este video no tiene locución.');
@@ -155,7 +174,6 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
       previo.musica = musicaPrevia ? { archivo: musicaPrevia.archivo } : null;
     }
 
-    const almacen = deps.almacen ?? almacenDesdeEntorno(deps.marca);
     const montado = await montarVideoDePieza(deps, almacen, datos, clips, formato, elecciones, opciones, previo, PARTES[parte]);
     await db.query(`update piezas set archivo = $2, alerta = $3 where id = $1`, [piezaId, montado.archivo, montado.alerta]);
     await db.query(`update ejecuciones set estado = 'ok', terminada_en = now() where id = $1`, [ejecucionId]);

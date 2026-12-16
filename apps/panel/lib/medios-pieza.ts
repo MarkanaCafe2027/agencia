@@ -8,6 +8,7 @@ import type pg from "pg";
 import { esVideo } from "./archivos";
 import { lanzarDesdeEntorno, type Lanzar } from "./ejecuciones";
 import { ErrorApi } from "./errores";
+import { grabacionesDePieza, lineasDeGuionVideo } from "./grabaciones";
 import { urlFirmada } from "./firmas";
 import type { Marca } from "./marcas";
 
@@ -15,7 +16,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Un montaje «renderizando» por más de esto se da por caído. */
 const MINUTOS_MONTAJE_CAIDO = 10;
 
-export const PARTES = ["voz", "musica", "montaje"] as const;
+/** D172: «mi_voz» monta el video con las grabaciones del dueño. */
+export const PARTES = ["voz", "musica", "montaje", "mi_voz"] as const;
 export type Parte = (typeof PARTES)[number];
 
 export interface LineaGuion {
@@ -45,8 +47,17 @@ export interface MediosPieza {
   etiqueta_ia: boolean;
   /** HU-23: con imagen o video generados, la etiqueta queda encendida y no se puede apagar. */
   etiqueta_bloqueada: boolean;
-  acciones: { otra_voz: boolean; otra_musica: boolean; volver_a_montar: boolean };
+  acciones: { otra_voz: boolean; otra_musica: boolean; volver_a_montar: boolean; mi_voz: boolean };
+  /** D172: cada línea del guion con su grabación del dueño (null si es imagen o no hay locución). */
+  grabar_voz: { editable: boolean; completas: boolean; lineas: LineaParaGrabar[] } | null;
   expira_en: string;
+}
+
+export interface LineaParaGrabar {
+  linea: number;
+  voz: string;
+  texto: string;
+  grabacion: { url: string; creada_en: string } | null;
 }
 
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -84,7 +95,7 @@ export async function mediosDePieza(db: pg.Pool, marca: Marca, id: string, ahora
   // D143: una alternativa que copió los medios de otra versión los lee de esa pieza; sus montajes
   // propios (si la volvieron a montar) van primero por fecha.
   const fuente: string = p.medios_de ?? id;
-  const [imagenes, montajes, voces] = await Promise.all([
+  const [imagenes, montajes, voces, grabadas] = await Promise.all([
     db.query(`select archivo from medios_generados where pieza_id = $1 and tipo = 'imagen' and estado = 'ok' and archivo is not null order by creado_en, id`, [fuente]),
     db.query(
       `select estado, archivo_final, subtitulos, duracion_s::float8 as duracion_s, lufs::float8 as lufs, alerta, error, origen, edl, creado_en
@@ -92,6 +103,7 @@ export async function mediosDePieza(db: pg.Pool, marca: Marca, id: string, ahora
       [[id, fuente]],
     ),
     db.query(`select clave, descripcion from voces`),
+    grabacionesDePieza(db, marca, id, ahora),
   ]);
   const firmar = (ruta: string) => urlFirmada(marca, ruta, ahora);
   const listo = montajes.rows.find((m) => m.estado === "ok" && m.archivo_final);
@@ -138,6 +150,12 @@ export async function mediosDePieza(db: pg.Pool, marca: Marca, id: string, ahora
   const musica = texto(json(audio.musica).prompt) || texto(audio.musica) || texto(json(g.guion).musica) || null;
   const duracionGuion = Number(json(g.guion).duracion_s);
 
+  // D172: las líneas del guion (las mismas que usa el worker) con la grabación del dueño, si la hay.
+  const porLinea = new Map(grabadas.map((g) => [g.linea, { url: g.url, creada_en: g.creada_en }]));
+  const paraGrabar: LineaParaGrabar[] =
+    tipo === "video" ? delGuion.map((l: { voz: string; texto: string }, i: number) => ({ linea: i, voz: l.voz, texto: l.texto, grabacion: porLinea.get(i) ?? null })) : [];
+  const completas = paraGrabar.length > 0 && paraGrabar.every((l) => l.grabacion);
+
   const enCurso = !!ultimo && ultimo.estado === "renderizando" && !caido(ultimo);
   const editable = p.estado === "borrador" && !!montajes.rows.length && !enCurso;
   return {
@@ -149,7 +167,8 @@ export async function mediosDePieza(db: pg.Pool, marca: Marca, id: string, ahora
     guion: { lineas, musica, duracion_s: video?.duracion_s ?? (Number.isFinite(duracionGuion) && duracionGuion > 0 ? duracionGuion : null) },
     etiqueta_ia: p.etiqueta_ia,
     etiqueta_bloqueada: p.modo_fuente !== "foto_tal_cual",
-    acciones: { otra_voz: editable && lineas.length > 0, otra_musica: editable && !!musica, volver_a_montar: editable },
+    acciones: { otra_voz: editable && lineas.length > 0, otra_musica: editable && !!musica, volver_a_montar: editable, mi_voz: editable && completas },
+    grabar_voz: paraGrabar.length ? { editable: p.estado === "borrador", completas, lineas: paraGrabar } : null,
     expira_en: new Date(ahora + 15 * 60_000).toISOString(),
   };
 }
@@ -181,7 +200,7 @@ export async function pedirMontaje(
 ): Promise<{ parte: Parte; pedido_en: string }> {
   idValido(id);
   const parte = cuerpo.parte as Parte;
-  if (!PARTES.includes(parte)) throw new ErrorApi(400, "DATOS_INVALIDOS", "La parte debe ser voz, musica o montaje.");
+  if (!PARTES.includes(parte)) throw new ErrorApi(400, "DATOS_INVALIDOS", "La parte debe ser voz, musica, montaje o mi_voz.");
   const { rows } = await db.query(`select estado, medios_de from piezas where id = $1`, [id]);
   if (!rows[0]) throw new ErrorApi(404, "PIEZA_NO_EXISTE", "Esa pieza no existe.");
   if (rows[0].estado !== "borrador") throw new ErrorApi(409, "PIEZA_NO_EDITABLE", "Solo se rehace el video de una pieza en borrador.");
@@ -190,6 +209,17 @@ export async function pedirMontaje(
     [[id, rows[0].medios_de ?? id]],
   );
   if (!m[0]) throw new ErrorApi(409, "SIN_MONTAJE", "Esta pieza todavía no tiene un video montado.");
+  if (parte === "mi_voz") {
+    // D172: hace falta una grabación por cada línea del guion.
+    const { rows: g } = await db.query(`select guion_video from piezas where id = $1`, [id]);
+    const lineas = lineasDeGuionVideo(g[0]?.guion_video);
+    const { rows: hechas } = await db.query(`select linea from grabaciones_voz where pieza_id = $1`, [id]);
+    const faltan = lineas.map((_, i) => i).filter((i) => !hechas.some((h) => h.linea === i));
+    if (!lineas.length) throw new ErrorApi(409, "SIN_LOCUCION", "El guion de este video no tiene voces que grabar.");
+    if (faltan.length) {
+      throw new ErrorApi(409, "FALTAN_GRABACIONES", `Falta grabar ${faltan.length === 1 ? "la línea" : "las líneas"} ${faltan.map((i) => i + 1).join(", ")}.`);
+    }
+  }
   if (m[0].estado === "renderizando" && ahora - new Date(m[0].creado_en).getTime() <= MINUTOS_MONTAJE_CAIDO * 60_000) {
     throw new ErrorApi(409, "MONTAJE_EN_CURSO", "El video ya se está montando. Espera a que termine.");
   }

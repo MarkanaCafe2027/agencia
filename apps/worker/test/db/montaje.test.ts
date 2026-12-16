@@ -20,6 +20,7 @@ import { generarMediosDePiezas, type PiezaParaMedios } from '../../src/medios/pi
 import { planSemanal } from '../../src/plan-semanal.ts';
 import { rehacerMontaje } from '../../src/montaje.ts';
 import { muestraDeVoz } from '../../src/muestra-voz.ts';
+import { AVISO_FALTA_VOZ } from '../../src/voz-propia.ts';
 import { AHORA, IAGrabada, RAIZ, RESPUESTAS_EQUIPO, deps, equipoPlan, pieza, plan, poolAdmin, poolWorker, prepararBase } from '../ayuda.ts';
 
 const worker = poolWorker();
@@ -39,6 +40,7 @@ beforeEach(async () => {
                        proveedor_id = (select id from proveedores_medios where clave = case medios_config.tipo when 'imagen' then 'vertex_gemini_imagen'
                                          when 'video' then 'vertex_veo' when 'voz' then 'google_tts_gemini' else 'vertex_lyria' end)`);
   await admin.query(`delete from proveedores_medios where clave like 'prueba_%'`);
+  await admin.query(`update marca set voces_propias = false`); // D172
   await admin.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'),
                        voz_id = case clave when 'narradora' then 'VOZ_1' when 'barista' then 'VOZ_2' else 'VOZ_3' end, activa = true,
                        muestra_firma = null, muestra_archivo = null, muestra_estado = null, muestra_error = null`);
@@ -412,4 +414,56 @@ describe('E3b: rehacer partes del video y muestras de voz', () => {
       .toEqual([{ muestra_estado: 'error', muestra_error: 'La voz está apagada en Ajustes › Medios: enciéndela para escuchar muestras.' }]);
     expect(await filas(`select count(*)::int as n from medios_generados`)).toEqual([{ n: 0 }]);
   });
+
+  /** D172: guarda en el bucket y en grabaciones_voz la voz del dueño para esas líneas. */
+  async function grabar(id: string, almacen: Almacen, lineas: number[]) {
+    const archivos: string[] = [];
+    for (const i of lineas) {
+      const archivo = `grabaciones/${id}/${i}-prueba.wav`;
+      const { bytes } = await musicaSimulada().componer({ prompt: 'voz', segundos: 2 });
+      await almacen.subir(archivo, bytes, 'audio/wav');
+      await admin.query(
+        `insert into grabaciones_voz (pieza_id, linea, texto, archivo, tipo, bytes) values ($1, $2, $3, $4, 'audio/wav', $5)`,
+        [id, i, AUDIO.lineas[i].texto, archivo, bytes.length],
+      );
+      archivos.push(archivo);
+    }
+    return archivos;
+  }
+
+  it('D172 «Montar con mi voz»: las grabaciones del dueño reemplazan las voces y la música se conserva', async () => {
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    const antes = await ultimoEdl(id);
+    const archivos = await grabar(id, almacen, [0, 1]);
+
+    const r = await rehacer(id, 'mi_voz', almacen);
+    expect(r).toMatchObject({ estado: 'ok' });
+    const despues = await ultimoEdl(id);
+    expect(despues.origen).toBe('mi_voz');
+    expect(voces(despues.edl).map((v: any) => [v.archivo, v.voz, v.texto])).toEqual([
+      [archivos[0], 'propia', AUDIO.lineas[0].texto],
+      [archivos[1], 'propia', AUDIO.lineas[1].texto],
+    ]);
+    expect(musica(despues.edl)).toBe(musica(antes.edl));
+    expect((await filas(`select mensaje from avisos where tipo = 'pieza_lista'`))[0].mensaje).toMatch(/con tu voz$/);
+  }, 120_000);
+
+  it('D172: sin todas las líneas grabadas, «Montar con mi voz» no monta y dice cuál falta', async () => {
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    await grabar(id, almacen, [0]);
+    expect(await rehacer(id, 'mi_voz', almacen)).toMatchObject({ estado: 'error', motivo: 'Falta grabar la línea 2 de tu voz.' });
+  }, 120_000);
+
+  it('D172 «Grabo yo las voces»: el plan no genera voces con IA, el video sale con música y el aviso', async () => {
+    await admin.query(`update marca set voces_propias = true`);
+    const almacen = await conLogo(almacenEnMemoria());
+    const id = await reelMontado(almacen);
+    const m = await ultimoEdl(id);
+    expect(voces(m.edl)).toEqual([]);
+    expect(musica(m.edl)).toBeTruthy();
+    expect(await filas(`select count(*)::int as n from medios_generados where tipo = 'voz'`)).toEqual([{ n: 0 }]);
+    expect((await filas(`select alerta from montajes where pieza_id = $1`, [id]))[0].alerta).toContain(AVISO_FALTA_VOZ);
+  }, 120_000);
 });

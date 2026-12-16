@@ -80,7 +80,7 @@ export default async function Ajustes({ params }: PageProps<"/[marca]/ajustes">)
         <Medios marca={marca} medios={medios} />
       </div>
       <div id="voces" className="mt-10 scroll-mt-4">
-        <Voces marca={marca} voces={voces.voces} proveedores={voces.proveedores} />
+        <Voces marca={marca} voces={voces.voces} proveedores={voces.proveedores} guardadas={voces.guardadas} vocesPropias={voces.voces_propias} />
       </div>
       <div id="estilo" className="mt-10 scroll-mt-4">
         <EstiloMarca marca={marca} inicial={estilo} />

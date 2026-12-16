@@ -29,11 +29,13 @@ Los PDF originales están junto a cada `.md` en `docs/`. Si el texto de un `.md`
 
 ## Reglas de marca (mandan sobre `docs/`)
 
-**Negocio:** Markana es un coffee cart que lleva cafés y frappés hechos al momento a eventos: cumpleaños, baby showers, bautizos, reuniones en casa y eventos de empresa. No tiene local fijo ni ubicación u horario del día. Frase: «Un buen café donde estés».
+**Negocio:** Markana es un coffee cart que lleva café de especialidad hecho al momento a eventos: cumpleaños, baby showers, bautizos, reuniones en casa y eventos de empresa. No tiene local fijo ni ubicación u horario del día. Frase: «Un buen café donde estés».
+
+**Menú (decisión del dueño, D171; manda sobre el libro de marca):** por ahora solo espresso doble, americano, cappuccino, latte, iced caramel latte e iced moka latte. Sin frappés ni bebidas para niños. La cafetera del carrito es una Rocket Espresso Giotto FAST: nunca otra marca ni modelo.
 
 **Llamado a la acción:** «Arma tu evento», «Reserva tu fecha» o «Escríbenos por WhatsApp». Por ahora, solo WhatsApp: el formulario que menciona `tokens.json` todavía no existe. Nunca «te esperamos hoy» ni «hasta las 11». En `piezas.objetivo`, `visitas` pasa a ser `reservas`.
 
-**Público:** mamás y papás de 25 a 44 años que celebran, y empresas (RR. HH. y marketing). Público principal en Instagram: de 25 a 34 años. Para niños hay frappé de chocolate o vainilla, chocolatada y bebidas frutales, sin café. Los distritos son la zona de servicio, no lugares donde se para el carrito.
+**Público:** mamás y papás de 25 a 44 años que celebran, y empresas (RR. HH. y marketing). Público principal en Instagram: de 25 a 34 años. Los distritos son la zona de servicio, no lugares donde se para el carrito.
 
 **Precios:** todavía no están definidos y se cargan al final (paso I0). Mientras `marca.productos` no tenga precios, ningún agente escribe precios ni promociones con monto: se invita a cotizar por WhatsApp.
 

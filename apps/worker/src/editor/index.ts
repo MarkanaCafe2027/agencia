@@ -11,6 +11,7 @@ import { ctaDeCierre, imagenDeCierre } from './cierre.js';
 import { armarEdl, mezclaDe, type ClipEntrada, type VozEntrada } from './edl.js';
 import { montar } from './render.js';
 import { LOGOS } from '../plantillas/recursos.js';
+import { AVISO_FALTA_VOZ, usaVozPropia } from '../voz-propia.js';
 
 export { armarEdl } from './edl.js';
 export { montar } from './render.js';
@@ -66,7 +67,7 @@ export interface Previo {
   rotarVoces?: Map<string, string>;
 }
 
-export type OrigenMontaje = 'plan' | 'otra_voz' | 'otra_musica' | 'volver_a_montar';
+export type OrigenMontaje = 'plan' | 'otra_voz' | 'otra_musica' | 'volver_a_montar' | 'mi_voz';
 
 /** La voz siguiente del catálogo para cada clave (narradora → barista → cliente → narradora). */
 export function siguienteVoz(claves: string[]): Map<string, string> {
@@ -109,7 +110,10 @@ export async function montarVideoDePieza(
   } else {
     const lineas = lineasDeVoz(p.audio, p.guion);
     const eVoz = elecciones.get('voz');
-    if (lineas.length && eVoz?.habilitado) {
+    if (lineas.length && (await usaVozPropia(deps.db))) {
+      // D172: el dueño graba las voces. El video sale sin locución y con el aviso; no se gasta en IA.
+      alertas.push(AVISO_FALTA_VOZ);
+    } else if (lineas.length && eVoz?.habilitado) {
       try {
         const catalogo = await cargarVoces(deps.db);
         const primera = catalogo.values().next().value;

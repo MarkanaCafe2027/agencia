@@ -41,6 +41,10 @@ const rutaEtiqueta = await import('../../app/api/[marca]/piezas/[id]/etiqueta/ro
 const rutaArchivos = await import('../../app/api/[marca]/archivos/route');
 const rutaVoces = await import('../../app/api/[marca]/voces/route');
 const rutaVoz = await import('../../app/api/[marca]/voces/[clave]/route');
+const rutaGuardadas = await import('../../app/api/[marca]/voces/guardadas/route');
+const rutaGuardada = await import('../../app/api/[marca]/voces/guardadas/[id]/route');
+const rutaGrabacion = await import('../../app/api/[marca]/piezas/[id]/voz/[linea]/route');
+const rutaPropias = await import('../../app/api/[marca]/voces/propias/route');
 const rutaMuestra = await import('../../app/api/[marca]/voces/[clave]/muestra/route');
 
 const adminM = new pg.Pool({ host: process.env.DB_HOST, port: Number(process.env.DB_PORT), database: 'markana', user: 'postgres', password: clave('POSTGRES_PASSWORD') });
@@ -58,6 +62,8 @@ beforeEach(async () => {
   almacen.archivos.clear();
   lanzados.length = 0;
   await adminM.query(`truncate montajes, medios_generados, aprobaciones, piezas cascade`);
+  await adminM.query(`truncate voces_guardadas`); // D170
+  await adminM.query(`update marca set voces_propias = false`); // D172 (las grabaciones caen con las piezas)
   // D155: Gemini-TTS queda inactivo (no tiene es-US); estas pruebas lo encienden para cubrir su camino.
   await adminM.query(`update proveedores_medios set activo = true where clave = 'google_tts_gemini'`);
   await adminM.query(`update voces set proveedor_id = (select id from proveedores_medios where clave = 'google_tts_gemini'), estilo = 'cálida',
@@ -287,5 +293,124 @@ describe('HU-31 · Elegir y escuchar las voces', () => {
     expect(musica.elementos.map((e) => [e.tipo, e.segundos])).toEqual([['musica', 30]]);
     const muestra = voz.elementos.find((e) => e.archivo.startsWith('muestras/'))!;
     expect((await B.detalleBiblioteca(db('markana'), muestra.id)).piezas).toEqual([]);
+  });
+});
+
+describe('D170 · Mis voces: los IDs con nombre', () => {
+  const guardar = async (cuerpo: unknown) => rutaGuardadas.POST(pedir('POST', cuerpo), ctx({}));
+  const codigo = async (r: Response) => (await r.json()).error.codigo;
+
+  it('guarda una voz con su nombre; el papel que la usa muestra el nombre y no hace falta ver el ID', async () => {
+    const r = await guardar({ proveedor: 'elevenlabs', voz_id: '2mx3Z5l1ddYI8j80m20D', nombre: 'Voz Christian Columbus', nota: 'Para la narradora' });
+    expect(r.status).toBe(201);
+    const nueva = await r.json();
+    expect(nueva).toMatchObject({ proveedor: 'elevenlabs', nombre: 'Voz Christian Columbus', nota: 'Para la narradora', en_uso: [] });
+
+    await rutaVoz.PATCH(pedir('PATCH', { proveedor: 'elevenlabs', voz_id: '2mx3Z5l1ddYI8j80m20D' }), ctx({ clave: 'narradora' }));
+    const voces = await (await rutaVoces.GET(pedir('GET'), ctx({}))).json();
+    expect(voces.voces.find((v: any) => v.clave === 'narradora')).toMatchObject({ proveedor: 'elevenlabs', nombre_voz: 'Voz Christian Columbus' });
+    expect(voces.voces.find((v: any) => v.clave === 'barista').nombre_voz).toBeNull();
+    expect(voces.guardadas).toEqual([expect.objectContaining({ nombre: 'Voz Christian Columbus', en_uso: ['narradora'] })]);
+  });
+
+  it('no repite el nombre (sin importar mayúsculas) ni el mismo ID del mismo proveedor', async () => {
+    await guardar({ proveedor: 'elevenlabs', voz_id: 'abc123', nombre: 'Voz de Ana' });
+    const nombre = await guardar({ proveedor: 'elevenlabs', voz_id: 'otro456', nombre: 'voz de ana' });
+    expect(nombre.status).toBe(409);
+    expect(await nombre.json()).toEqual({ error: { codigo: 'NOMBRE_REPETIDO', mensaje: 'Ya tienes una voz llamada «voz de ana».' } });
+    const id = await guardar({ proveedor: 'elevenlabs', voz_id: 'abc123', nombre: 'Otra' });
+    expect(await id.json()).toEqual({ error: { codigo: 'VOZ_REPETIDA', mensaje: 'Esa voz ya está guardada como «Voz de Ana».' } });
+    expect(await codigo(await guardar({ proveedor: 'vertex_lyria', voz_id: 'x', nombre: 'Música' }))).toBe('PROVEEDOR_INVALIDO');
+    expect(await codigo(await guardar({ proveedor: 'elevenlabs', voz_id: 'a b', nombre: 'Espacios' }))).toBe('DATOS_INVALIDOS');
+  });
+
+  it('se renombra; no se borra mientras un papel la usa, y después sí', async () => {
+    const { id } = await (await guardar({ proveedor: 'elevenlabs', voz_id: 'abc123', nombre: 'Voz de Ana' })).json();
+    const r = await rutaGuardada.PATCH(pedir('PATCH', { nombre: 'Voz de Ana (cálida)', nota: null }), ctx({ id }));
+    expect(await r.json()).toMatchObject({ nombre: 'Voz de Ana (cálida)', nota: null });
+
+    await rutaVoz.PATCH(pedir('PATCH', { proveedor: 'elevenlabs', voz_id: 'abc123' }), ctx({ clave: 'barista' }));
+    const enUso = await rutaGuardada.DELETE(pedir('DELETE'), ctx({ id }));
+    expect(enUso.status).toBe(409);
+    expect(await enUso.json()).toEqual({ error: { codigo: 'VOZ_EN_USO', mensaje: '«Voz de Ana (cálida)» la usa: Barista. Cámbiala ahí antes de borrarla.' } });
+
+    await rutaVoz.PATCH(pedir('PATCH', { proveedor: 'google_tts_gemini', voz_id: 'VOZ_2' }), ctx({ clave: 'barista' }));
+    expect((await rutaGuardada.DELETE(pedir('DELETE'), ctx({ id }))).status).toBe(200);
+    expect((await adminM.query('select count(*)::int as n from voces_guardadas')).rows[0].n).toBe(0);
+    expect(await codigo(await rutaGuardada.DELETE(pedir('DELETE'), ctx({ id: 'no-es-uuid' })))).toBe('VOZ_NO_EXISTE');
+  });
+});
+
+describe('D172 · Grabar mi voz', () => {
+  const audio = (bytes = 4000) => Buffer.alloc(bytes, 7);
+  const subirVoz = (id: string, linea: string, cuerpo: Buffer, tipo = 'audio/webm;codecs=opus') =>
+    rutaGrabacion.PUT(new Request('http://panel/api', { method: 'PUT', body: cuerpo, headers: { 'content-type': tipo } }), ctx({ id, linea }));
+  const enBucket = (id: string, linea: number) => [...almacen.archivos.keys()].filter((k) => k.startsWith(`markana-local/grabaciones/${id}/${linea}-`));
+
+  it('guarda la grabación de cada línea en el bucket y la muestra en los medios; grabar otra vez la reemplaza', async () => {
+    const id = await nuevaPieza({ guion: GUION });
+    await montaje(id);
+    const r = await subirVoz(id, '0', audio());
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ linea: 0, url: expect.stringMatching(/^\/api\/markana\/archivos\?ruta=grabaciones%2F/) });
+    expect(enBucket(id, 0)).toHaveLength(1);
+
+    const m = await MP.mediosDePieza(db('markana'), 'markana', id);
+    expect(m.grabar_voz).toMatchObject({ editable: true, completas: false });
+    expect(m.grabar_voz!.lineas.map((l) => [l.linea, l.texto, !!l.grabacion])).toEqual([
+      [0, 'Llevamos el café a tu evento.', true],
+      [1, 'Reserva tu fecha.', false],
+    ]);
+    expect(m.acciones.mi_voz).toBe(false);
+
+    await subirVoz(id, '0', audio(6000), 'audio/mp4');
+    expect(enBucket(id, 0)).toHaveLength(1);
+    expect(enBucket(id, 0)[0]).toMatch(/\.m4a$/);
+    expect((await adminM.query('select tipo, bytes from grabaciones_voz where pieza_id = $1', [id])).rows).toEqual([{ tipo: 'audio/mp4', bytes: 6000 }]);
+  });
+
+  it('Montar con mi voz pide todas las líneas y lanza el montaje mi_voz', async () => {
+    const id = await nuevaPieza({ guion: GUION });
+    await montaje(id);
+    await subirVoz(id, '0', audio());
+    await expect(MP.pedirMontaje(db('markana'), 'markana', id, { parte: 'mi_voz' }, lanzar)).rejects.toMatchObject({
+      codigo: 'FALTAN_GRABACIONES',
+      message: 'Falta grabar la línea 2.',
+    });
+    await subirVoz(id, '1', audio(), 'audio/mpeg');
+    const m = await MP.mediosDePieza(db('markana'), 'markana', id);
+    expect(m.grabar_voz).toMatchObject({ completas: true });
+    expect(m.acciones.mi_voz).toBe(true);
+    expect(await MP.pedirMontaje(db('markana'), 'markana', id, { parte: 'mi_voz' }, lanzar)).toMatchObject({ parte: 'mi_voz' });
+    expect(lanzados).toEqual([{ marca: 'markana', tarea: 'montaje', variables: { PIEZA_ID: id, PARTE: 'mi_voz' } }]);
+  });
+
+  it('rechaza una línea que no está en el guion, otros formatos, audios vacíos y piezas fuera de borrador', async () => {
+    const id = await nuevaPieza({ guion: GUION });
+    const codigo = async (r: Response) => (await r.json()).error.codigo;
+    expect(await codigo(await subirVoz(id, '5', audio()))).toBe('LINEA_INVALIDA');
+    expect(await codigo(await subirVoz(id, '0', audio(), 'image/png'))).toBe('AUDIO_INVALIDO');
+    expect(await codigo(await subirVoz(id, '0', audio(10)))).toBe('AUDIO_VACIO');
+    const aprobada = await nuevaPieza({ guion: GUION, estado: 'aprobada' });
+    const r = await subirVoz(aprobada, '0', audio());
+    expect(r.status).toBe(409);
+    expect(await codigo(r)).toBe('PIEZA_NO_EDITABLE');
+    expect((await adminM.query('select count(*)::int as n from grabaciones_voz')).rows[0].n).toBe(0);
+  });
+
+  it('borrar quita la fila y el archivo; borrar otra vez dice que no hay grabación', async () => {
+    const id = await nuevaPieza({ guion: GUION });
+    await subirVoz(id, '1', audio());
+    const r = await rutaGrabacion.DELETE(pedir('DELETE'), ctx({ id, linea: '1' }));
+    expect(await r.json()).toEqual({ linea: 1 });
+    expect(enBucket(id, 1)).toHaveLength(0);
+    expect((await (await rutaGrabacion.DELETE(pedir('DELETE'), ctx({ id, linea: '1' }))).json()).error.codigo).toBe('GRABACION_NO_EXISTE');
+  });
+
+  it('«Grabo yo las voces» se lee y se cambia; aparece en Ajustes › Voces', async () => {
+    expect(await (await rutaPropias.GET(pedir('GET'), ctx({}))).json()).toEqual({ activo: false });
+    expect(await (await rutaPropias.PATCH(pedir('PATCH', { activo: true }), ctx({}))).json()).toEqual({ activo: true });
+    expect((await (await rutaVoces.GET(pedir('GET'), ctx({}))).json()).voces_propias).toBe(true);
+    expect((await rutaPropias.PATCH(pedir('PATCH', { activo: 'sí' }), ctx({}))).status).toBe(400);
   });
 });
