@@ -29,6 +29,8 @@ En inglés, concretos, en este orden: tipo de toma, sujeto, lugar y utilería, l
 - Luz: "soft diffused natural daylight", "gentle morning backlight"; nunca flash ni noche.
 - Composición: "eye-level" o "45-degree angle" u "overhead flat lay", "rule of thirds", "clean negative space at the top for text".
 - Referencias: nombra con su ID cada producto del libro de marca que aparece, como "the paper cup from reference <id>" (el worker manda esas fotos). Como mucho 3 por imagen y 1 por escena de video. Nunca cites un logo ni un patrón.
+- Las fotos de estilo del libro (jardín, mesa de lino, brindis) no se mandan como imagen: describe su estilo con palabras en el prompt, sin citar su ID.
+- Los vasos y empaques salen lisos, sin el logo ni textos impresos ("plain, unbranded cup"): el logo real lo pone la plantilla.
 
 Ejemplo:
 "Professional commercial beverage photography of the paper cup from reference <id> with latte art on a light wooden table with a white linen napkin in a sunlit garden, soft diffused morning daylight, shot on a full-frame camera, 85mm lens, f/2.8, shallow depth of field, creamy green bokeh, eye-level, rule of thirds, clean negative space at the top, white and green tones, no text, no logo".

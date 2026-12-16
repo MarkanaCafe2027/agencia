@@ -7,7 +7,7 @@ import { crearAdaptador } from './adaptadores.js';
 import { entornoMedios, type EntornoMedios } from './http.js';
 import { costoEstimado, entraEnElLimite, gastoDelMes, type TipoConfig } from './presupuesto.js';
 import { generadorSimulado } from './simulado.js';
-import { ErrorMedios, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
+import { ErrorMedios, esperarMs, ESPERAS_SATURADO_MS, esSaturado, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
 
 export * from './tipos.js';
 export type { TipoConfig } from './presupuesto.js';
@@ -164,7 +164,9 @@ export async function generarMedio(
         `Límite de gasto alcanzado: US$${gasto.toFixed(2)} de US$${eleccion.limite.toFixed(2)} en ${pedido.tipo} este mes`,
       );
     }
-    for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR; intento++) {
+    // D168: un 429 («demasiados pedidos») no gasta un intento: se espera y se prueba otra vez.
+    let saturados = 0;
+    for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR + saturados; intento++) {
       const { rows } = await deps.db.query(
         `insert into medios_generados (pieza_id, proveedor_id, tipo, rol, prompt, formato, segundos, referencias)
          values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
@@ -187,6 +189,11 @@ export async function generarMedio(
         ultimoError = `${p.nombre}: ${(e as Error).message}`;
         deps.log.error(`medios: intento ${intento} con ${p.clave} falló: ${(e as Error).message}`);
         await deps.db.query(`update medios_generados set estado = 'error', error = $2, costo_usd = 0 where id = $1`, [medioId, ultimoError.slice(0, 500)]);
+        if (esSaturado(e) && saturados < ESPERAS_SATURADO_MS.length) {
+          const ms = ESPERAS_SATURADO_MS[saturados++];
+          deps.log.info(`medios: ${p.clave} pidió esperar (429); se reintenta en ${ms / 1000} s.`);
+          await (opciones.entorno?.esperar ?? esperarMs)(ms);
+        }
       }
     }
   }

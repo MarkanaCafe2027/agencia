@@ -54,6 +54,15 @@ describe('referenciasDePrompt (D166)', () => {
     expect(referenciasDePrompt('Iced latte', [fila(LOGO, 'logo'), fila(PATRON, 'patron')], 3)).toEqual({ prompt: 'Iced latte', ids: [] });
   });
 
+  it('D168: del libro de marca no van sus fotos de estilo; las del dueño sí', () => {
+    const ESTILO = '5a5a5a5a-3333-4444-8555-966677778888';
+    const filas = [fila(ESTILO, 'foto'), ...FILAS];
+    const r = referenciasDePrompt(`Cups from reference ${VASO}, inspired by the composition of reference ${ESTILO}`, filas, 3);
+    expect(r.ids).toEqual([VASO]);
+    expect(r.prompt).not.toMatch(/[0-9a-f]{8}-/);
+    expect(referenciasDePrompt(`Event from reference ${SUBIDA}`, [fila(SUBIDA, 'foto', 'subida')], 3).ids).toEqual([SUBIDA]);
+  });
+
   it('con foto_subida, la foto del dueño va primero', () => {
     const filas = [fila(SUBIDA, 'foto', 'subida'), ...FILAS];
     expect(referenciasDePrompt(`Cup from reference ${VASO}`, filas, 3, SUBIDA).ids).toEqual([SUBIDA, VASO]);
@@ -146,7 +155,9 @@ describe('Gemini con varias referencias y Veo en 1080p (D166)', () => {
     await g.generar({ prompt: 'Cup from reference image 1 next to cup from reference image 2', tipo: 'imagen', formato: '4:5', referencia: refs[0], referencias: refs });
     const partes = cuerpos[0].contents[0].parts;
     expect(partes.filter((x: any) => x.inlineData)).toHaveLength(2);
-    expect(partes.at(-1).text).toContain('Reference images 1 to 2 are given in that order; each product must look exactly like its reference image');
+    expect(partes.at(-1).text).toContain("Reference images 1 to 2 are given in that order; match each product's shape, material, size and colors to its reference image");
+    // D168: vasos lisos, sin el logo impreso.
+    expect(partes.at(-1).text).toContain('leave any printed logo, label or text on it blank (a plain, unbranded surface)');
   });
 
   it('Veo 3 pide 1080p (y VEO_RESOLUCION lo cambia)', async () => {

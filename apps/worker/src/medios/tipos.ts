@@ -57,11 +57,23 @@ export class ErrorMedios extends Error {
   constructor(
     public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'SIN_PROMPT' | 'SIN_VOCES' | 'MONTAJE' | 'SIMULADO_EN_LA_NUBE',
     mensaje: string,
+    /** El estado HTTP del proveedor, si respondió con error (D168: el 429 espera antes de reintentar). */
+    public estadoHttp?: number,
   ) {
     super(mensaje);
     this.name = 'ErrorMedios';
   }
 }
+
+/** ¿El proveedor dijo «demasiados pedidos» (HTTP 429)? Entonces conviene esperar antes de reintentar. */
+export function esSaturado(e: unknown): boolean {
+  return e instanceof ErrorMedios && e.estadoHttp === 429;
+}
+
+/** Esperas antes de reintentar tras un 429: cada una agrega un intento (D168). */
+export const ESPERAS_SATURADO_MS = [30_000, 60_000];
+
+export const esperarMs = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 /** Duración máxima de un video de la marca (CLAUDE.md: de 10 a 15 segundos). */
 export const MAX_SEGUNDOS_VIDEO = 15;

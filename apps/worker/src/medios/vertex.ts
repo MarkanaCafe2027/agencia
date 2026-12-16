@@ -98,7 +98,27 @@ export function vertexImagen(p: DatosProveedor, entorno: EntornoMedios): Generad
   };
 }
 
-interface RespuestaGemini {
+/** D168: los productos de las referencias salen lisos; el logo real lo pone la plantilla. */
+export const SIN_LOGO_IMPRESO = 'leave any printed logo, label or text on it blank (a plain, unbranded surface)';
+
+/** Motivos de Gemini que sí son del filtro de seguridad. */
+const MOTIVOS_SEGURIDAD = new Set(['SAFETY', 'IMAGE_SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII']);
+
+/**
+ * Por qué Gemini no devolvió imagen, en palabras (D168). Antes todo lo que no era STOP decía «el
+ * filtro de seguridad», también NO_IMAGE, que es solo una respuesta sin imagen y suele salir al
+ * reintentar.
+ */
+export function motivoSinImagen(r: RespuestaGemini): string {
+  if (r.promptFeedback?.blockReason) return `: el filtro de seguridad la bloqueó (${r.promptFeedback.blockReason})`;
+  const motivo = r.candidates?.[0]?.finishReason;
+  if (!motivo || motivo === 'STOP') return '';
+  if (MOTIVOS_SEGURIDAD.has(motivo)) return `: el filtro de seguridad la bloqueó (${motivo})`;
+  if (motivo === 'RECITATION') return ': la bloqueó por parecerse a una obra existente (RECITATION)';
+  return ` (${motivo})`;
+}
+
+export interface RespuestaGemini {
   candidates?: { finishReason?: string; content?: { parts?: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] } }[];
   promptFeedback?: { blockReason?: string };
 }
@@ -121,9 +141,12 @@ export function vertexGeminiImagen(p: DatosProveedor, entorno: EntornoMedios): G
         const ref = await prepararReferencia(r);
         partes.push({ inlineData: { mimeType: ref.mime, data: ref.base64 } });
       }
-      if (refs.length === 1) texto = `${texto}. The product must look exactly like the reference image`;
+      // D168: la forma, el material y los colores del producto, pero sin su logo impreso (lo pone la plantilla).
+      if (refs.length === 1) texto = `${texto}. Match the product's shape, material, size and colors to the reference image, but ${SIN_LOGO_IMPRESO}`;
       if (refs.length > 1) {
-        texto = `${texto}. Reference images 1 to ${refs.length} are given in that order; each product must look exactly like its reference image`;
+        texto =
+          `${texto}. Reference images 1 to ${refs.length} are given in that order; match each product's shape, material, size and colors` +
+          ` to its reference image, but ${SIN_LOGO_IMPRESO}`;
       }
       partes.push({ text: `${texto}. Avoid: ${NEGATIVO_MARCA}.` });
       const region = entorno.env.GEMINI_REGION?.trim() || 'global';
@@ -138,11 +161,7 @@ export function vertexGeminiImagen(p: DatosProveedor, entorno: EntornoMedios): G
         quien,
       });
       const datos = r.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data)?.inlineData?.data;
-      if (!datos) {
-        const motivo = r.promptFeedback?.blockReason ?? r.candidates?.[0]?.finishReason;
-        const bloqueo = motivo && motivo !== 'STOP' ? `: el filtro de seguridad la bloqueó (${motivo})` : '';
-        throw new ErrorMedios('FALLO', `${quien} no devolvió imagen${bloqueo}`);
-      }
+      if (!datos) throw new ErrorMedios('FALLO', `${quien} no devolvió imagen${motivoSinImagen(r)}`);
       return { bytes: await ajustarImagen(Buffer.from(datos, 'base64'), pedido.formato), mime: 'image/jpeg', costoUsd: p.costoUnidad ?? 0 };
     },
   };

@@ -72,7 +72,7 @@ export async function pedirJson<T = any>(
       : r.status === 402 ? 'no queda saldo en la cuenta'
       : r.status === 429 ? 'demasiados pedidos seguidos'
       : `respondió ${r.status}`;
-    throw new ErrorMedios('FALLO', `${quien}: ${motivo} (${resumen(texto, secretos)})`);
+    throw new ErrorMedios('FALLO', `${quien}: ${motivo} (${resumen(texto, secretos)})`, r.status);
   }
   try {
     return JSON.parse(texto) as T;

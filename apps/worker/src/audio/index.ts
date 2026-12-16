@@ -7,7 +7,7 @@ import { duracion } from '../medios/ffmpeg.js';
 import { entornoMedios, type EntornoMedios } from '../medios/http.js';
 import type { Eleccion, OpcionesMedios, Proveedor } from '../medios/index.js';
 import { costoEstimado, entraEnElLimite, gastoDelMes } from '../medios/presupuesto.js';
-import { ErrorMedios, type DatosProveedor } from '../medios/tipos.js';
+import { ErrorMedios, esperarMs, ESPERAS_SATURADO_MS, esSaturado, type DatosProveedor } from '../medios/tipos.js';
 import type { Dependencias } from '../tipos.js';
 import { elevenlabs } from './elevenlabs.js';
 import { chirp3, geminiTts, lyria } from './google.js';
@@ -135,7 +135,9 @@ export async function generarPista(
       const nombre = encargo.tipo === 'voz' ? 'voz' : 'música';
       throw new ErrorMedios('LIMITE', `Límite de gasto alcanzado: US$${gasto.toFixed(2)} de US$${eleccion.limite.toFixed(2)} en ${nombre} este mes`);
     }
-    for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR; intento++) {
+    // D168: un 429 («demasiados pedidos») no gasta un intento: se espera y se prueba otra vez.
+    let saturados = 0;
+    for (let intento = 1; intento <= INTENTOS_POR_PROVEEDOR + saturados; intento++) {
       const { rows } = await deps.db.query(
         `insert into medios_generados (pieza_id, proveedor_id, tipo, rol, prompt) values ($1, $2, $3, $3, $4) returning id`,
         [piezaId, p.id, encargo.tipo, texto],
@@ -157,6 +159,11 @@ export async function generarPista(
         ultimoError = `${p.nombre}: ${(e as Error).message}`;
         deps.log.error(`audio: intento ${intento} con ${p.clave} falló: ${(e as Error).message}`);
         await deps.db.query(`update medios_generados set estado = 'error', error = $2, costo_usd = 0 where id = $1`, [medioId, ultimoError.slice(0, 500)]);
+        if (esSaturado(e) && saturados < ESPERAS_SATURADO_MS.length) {
+          const ms = ESPERAS_SATURADO_MS[saturados++];
+          deps.log.info(`audio: ${p.clave} pidió esperar (429); se reintenta en ${ms / 1000} s.`);
+          await (opciones.entorno?.esperar ?? esperarMs)(ms);
+        }
       }
     }
   }
