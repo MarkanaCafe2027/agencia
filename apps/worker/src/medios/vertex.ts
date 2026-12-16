@@ -98,8 +98,34 @@ export function vertexImagen(p: DatosProveedor, entorno: EntornoMedios): Generad
   };
 }
 
-/** D168: los productos de las referencias salen lisos; el logo real lo pone la plantilla. */
+/** D168: los productos del libro de marca salen lisos; el logo real lo pone la plantilla. */
 export const SIN_LOGO_IMPRESO = 'leave any printed logo, label or text on it blank (a plain, unbranded surface)';
+
+/** D169: una foto que subió el dueño es de su producto real: se respeta su diseño impreso. */
+export const CON_DISENO_IMPRESO = 'keep its printed design, logo and text exactly as in the photo (it is our real product)';
+
+/** ¿La referencia es una foto que subió el dueño (subidas/...) y no una del libro de marca (marca/...)? */
+export const esFotoDelDueno = (r: { ruta: string }) => r.ruta.startsWith('subidas/');
+
+const lista = (ns: number[]) => (ns.length === 1 ? `reference image ${ns[0]}` : `reference images ${ns.slice(0, -1).join(', ')} and ${ns.at(-1)}`);
+
+/**
+ * Lo que se le dice a Gemini de sus referencias (D168 y D169): copiar forma, material, tamaño y
+ * colores; las del libro de marca, sin su logo impreso; las fotos del dueño, con su diseño impreso.
+ */
+export function textoReferencias(refs: { ruta: string }[]): string {
+  if (!refs.length) return '';
+  if (refs.length === 1) {
+    const regla = esFotoDelDueno(refs[0]) ? CON_DISENO_IMPRESO : SIN_LOGO_IMPRESO;
+    return `. Match the product's shape, material, size and colors to the reference image, but ${regla}`;
+  }
+  const del = refs.map((r, i) => (esFotoDelDueno(r) ? i + 1 : 0)).filter(Boolean);
+  const libro = refs.map((r, i) => (esFotoDelDueno(r) ? 0 : i + 1)).filter(Boolean);
+  let t = `. Reference images 1 to ${refs.length} are given in that order; match each product's shape, material, size and colors to its reference image`;
+  if (del.length) t += `. For ${lista(del)}, ${CON_DISENO_IMPRESO}`;
+  if (libro.length) t += `. For ${lista(libro)}, ${SIN_LOGO_IMPRESO}`;
+  return t;
+}
 
 /** Motivos de Gemini que sí son del filtro de seguridad. */
 const MOTIVOS_SEGURIDAD = new Set(['SAFETY', 'IMAGE_SAFETY', 'PROHIBITED_CONTENT', 'IMAGE_PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII']);
@@ -141,13 +167,7 @@ export function vertexGeminiImagen(p: DatosProveedor, entorno: EntornoMedios): G
         const ref = await prepararReferencia(r);
         partes.push({ inlineData: { mimeType: ref.mime, data: ref.base64 } });
       }
-      // D168: la forma, el material y los colores del producto, pero sin su logo impreso (lo pone la plantilla).
-      if (refs.length === 1) texto = `${texto}. Match the product's shape, material, size and colors to the reference image, but ${SIN_LOGO_IMPRESO}`;
-      if (refs.length > 1) {
-        texto =
-          `${texto}. Reference images 1 to ${refs.length} are given in that order; match each product's shape, material, size and colors` +
-          ` to its reference image, but ${SIN_LOGO_IMPRESO}`;
-      }
+      texto = `${texto}${textoReferencias(refs)}`;
       partes.push({ text: `${texto}. Avoid: ${NEGATIVO_MARCA}.` });
       const region = entorno.env.GEMINI_REGION?.trim() || 'global';
       const url = `${urlModelo(region, await cred.proyecto(), p.modelo)}:generateContent`;

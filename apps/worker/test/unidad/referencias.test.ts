@@ -3,12 +3,12 @@
 
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { entornoMedios } from '../../src/medios/http.ts';
+import { entornoMedios, variableDeSecreto } from '../../src/medios/http.ts';
 import { escenasDeVideo } from '../../src/medios/piezas.ts';
 import {
   MAX_REFERENCIAS_IMAGEN, pideCierreOLogo, referenciasDePrompt, uuidsEnTexto, type FilaReferencia,
 } from '../../src/medios/referencias.ts';
-import { vertexGeminiImagen, vertexVeo } from '../../src/medios/vertex.ts';
+import { esFotoDelDueno, textoReferencias, vertexGeminiImagen, vertexVeo } from '../../src/medios/vertex.ts';
 import { validarParte } from '../../src/plan-por-piezas.ts';
 
 const LOGO = 'f964d03b-9568-4af2-b1e6-6e6a83f1a05b';
@@ -168,5 +168,38 @@ describe('Gemini con varias referencias y Veo en 1080p (D166)', () => {
       await expect(g.generar({ prompt: 'Iced latte, slow push-in', tipo: 'video', formato: '9:16', segundos: 4 })).rejects.toThrow('corte de la prueba');
       expect(cuerpos[0].parameters).toMatchObject({ aspectRatio: '9:16', durationSeconds: 4, generateAudio: false, resolution: esperado });
     }
+  });
+});
+
+describe('fotos del dueño con su diseño impreso (D169)', () => {
+  const libro = { ruta: 'marca/referencias/vaso_papel_8-12oz.png' };
+  const dueno = { ruta: 'subidas/2026/12/vaso-impreso.jpg' };
+
+  it('reconoce las fotos que subió el dueño por su ruta', () => {
+    expect(esFotoDelDueno(dueno)).toBe(true);
+    expect(esFotoDelDueno(libro)).toBe(false);
+  });
+
+  it('una foto del dueño conserva su diseño; una del libro sale lisa', () => {
+    expect(textoReferencias([dueno])).toBe(
+      ". Match the product's shape, material, size and colors to the reference image, but keep its printed design, logo and text exactly as in the photo (it is our real product)",
+    );
+    expect(textoReferencias([libro])).toBe(
+      ". Match the product's shape, material, size and colors to the reference image, but leave any printed logo, label or text on it blank (a plain, unbranded surface)",
+    );
+    expect(textoReferencias([])).toBe('');
+  });
+
+  it('mezcladas: cada regla nombra sus referencias', () => {
+    const t = textoReferencias([dueno, libro, libro]);
+    expect(t).toContain('Reference images 1 to 3 are given in that order');
+    expect(t).toContain('For reference image 1, keep its printed design, logo and text exactly as in the photo');
+    expect(t).toContain('For reference images 2 and 3, leave any printed logo, label or text on it blank');
+  });
+});
+
+describe('ElevenLabs en la nube (D169)', () => {
+  it('el secreto markana-elevenlabs-key llega como MARKANA_ELEVENLABS_KEY, la variable que lee el adaptador', () => {
+    expect(variableDeSecreto('markana-elevenlabs-key')).toBe('MARKANA_ELEVENLABS_KEY');
   });
 });

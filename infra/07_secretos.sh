@@ -15,6 +15,7 @@ markana-facebook|FB_PAGE_TOKEN (Meta, para publicar en Facebook)|0
 markana-flux-key|MARKANA_FLUX_KEY (FLUX, opcional)|0
 markana-fal-key|MARKANA_FAL_KEY (FAL para Kling, opcional)|0
 markana-runway-key|MARKANA_RUNWAY_KEY (Runway, opcional)|0
+markana-elevenlabs-key|MARKANA_ELEVENLABS_KEY (ElevenLabs, voces reales clonadas con permiso; opcional, D169)|0
 "
 
 pedir_y_guardar() {
