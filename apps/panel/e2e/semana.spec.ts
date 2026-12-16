@@ -91,6 +91,29 @@ test("HU-06 CA5 y HU-05: una semana vacía ofrece Generar plan ahora, que pide c
   expect((await conAdmin((c) => c.query("select count(*)::int as n from piezas where estado = 'borrador'"))).rows[0].n).toBe(6);
 });
 
+test("D167: al generar el plan se escribe qué se espera, con su límite, y queda en la ejecución", async ({ page }) => {
+  await page.goto(`/markana/semana?semana=${sumarDias(LUNES, 70)}`);
+  const vacia = page.getByTestId("semana-vacia");
+  await vacia.getByRole("button", { name: "Generar plan ahora" }).click();
+  const dialogo = page.getByRole("dialog");
+  const campo = dialogo.getByTestId("comentario-plan").locator("textarea");
+  await expect(dialogo.getByTestId("comentario-plan")).toContainText("¿Qué esperas de este plan? (opcional)");
+
+  // Más de 1000 caracteres: lo dice y no deja generar.
+  await campo.fill("a".repeat(1001));
+  await expect(dialogo.getByTestId("comentario-plan")).toContainText("Tienes 1001 caracteres: el máximo es 1,000.");
+  await expect(dialogo.getByRole("button", { name: "Generar" })).toBeDisabled();
+
+  await campo.fill("  Quiero mover los baby showers de enero y un post para empresas.  ");
+  await expect(dialogo.getByTestId("comentario-plan")).toContainText("El Director lo tendrá en cuenta al armar el plan. 63 de 1,000.");
+  // En el celular el campo entra en la pantalla, sin scroll horizontal.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await dialogo.getByRole("button", { name: "Generar" }).click();
+  await expect(vacia.getByRole("button", { name: "Generando…" })).toBeDisabled();
+  const { rows } = await conAdmin((c) => c.query("select comentario from ejecuciones where tipo = 'plan_semanal' order by iniciada_en desc limit 1"));
+  expect(rows[0].comentario).toBe("Quiero mover los baby showers de enero y un post para empresas.");
+});
+
 test("HU-08 CA1 y CA4: aprobar desde el panel lateral y volver a borrador", async ({ page }) => {
   const lateral = await abrirPieza(page, "viernes");
   if (page.viewportSize()!.width < 768) {

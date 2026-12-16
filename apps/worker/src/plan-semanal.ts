@@ -226,6 +226,20 @@ async function guardarPieza(deps: Dependencias, ejecucionId: string, p: Pieza, c
   return rows[0]?.id ?? null;
 }
 
+/**
+ * D167: lo que el dueño escribió al generar el plan, para el pedido del Director. Las reglas de
+ * la marca mandan: si el comentario pide algo que las rompe (precios, promociones con monto,
+ * testimonios inventados), el Director no lo hace.
+ */
+export function textoComentarioDueno(comentario: unknown): string {
+  const t = typeof comentario === 'string' ? comentario.trim() : '';
+  if (!t) return '';
+  return (
+    ` El dueño escribió lo que espera de este plan: «${t}». Tenlo en cuenta al elegir las piezas y al escribir cada encargo,` +
+    ' siempre dentro de las reglas de la marca: si pide algo que las rompe, no lo hagas.'
+  );
+}
+
 /** Etapa 1: el esqueleto guardado (si el plan reanuda) o uno nuevo del Director, que queda guardado. */
 async function esqueletoDelPlan(
   deps: Dependencias,
@@ -234,7 +248,7 @@ async function esqueletoDelPlan(
   sugerencia: RedSugerida[],
   video: boolean,
 ): Promise<{ esqueleto: Esqueleto; reanuda: boolean }> {
-  const { rows } = await deps.db.query(`select esqueleto from ejecuciones where id = $1`, [ejecucionId]);
+  const { rows } = await deps.db.query(`select esqueleto, comentario from ejecuciones where id = $1`, [ejecucionId]);
   const guardado = esquemaEsqueleto.safeParse(rows[0]?.esqueleto);
   if (rows[0]?.esqueleto && guardado.success) return { esqueleto: guardado.data, reanuda: true };
 
@@ -257,6 +271,7 @@ async function esqueletoDelPlan(
           .map((f) => `${f.nombre} (${f.fecha})`)
           .join(', ')}.`
       : '') +
+    textoComentarioDueno(rows[0]?.comentario) +
     ' No escribas textos, prompts ni guiones: cada pieza lleva un "encargo" y el worker se lo pide a los especialistas.';
   const esqueleto = await correrDirector(deps, ejecucionId, agentes, pedido, hoy, { fechas: obligatorias, video });
   await deps.db.query(`update ejecuciones set esqueleto = $2 where id = $1`, [ejecucionId, JSON.stringify(esqueleto)]);

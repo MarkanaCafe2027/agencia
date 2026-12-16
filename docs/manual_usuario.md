@@ -97,7 +97,10 @@ P1 · Preparar la semana (automático)
                                                                                            2/6
  3. La campana de avisos del panel te avisa: "Tu plan de la semana está listo: 12 piezas por
    revisar".
- 4. Si quieres un plan fuera de horario, en Semana pulsa Generar plan ahora.
+ 4. Si quieres un plan fuera de horario, en Semana pulsa Generar plan ahora. En la ventana
+   que se abre eliges las redes y, si quieres, escribes qué esperas de este plan (por
+   ejemplo, "más baby showers de enero y un post para empresas"), hasta 1,000 caracteres.
+   El Director lo tiene en cuenta, siempre dentro de las reglas de la marca.
 
 
 P2 · Revisar una pieza

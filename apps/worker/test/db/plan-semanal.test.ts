@@ -157,6 +157,17 @@ describe('HU-04 · plan semanal', () => {
     expect(await contar('select count(*) as n from ejecuciones')).toBe(1);
   });
 
+  it('D167: el Director recibe el comentario que el dueño escribió al generar el plan', async () => {
+    const { rows } = await admin.query(
+      `insert into ejecuciones (tipo, estado, comentario) values ('plan_semanal', 'en_curso', 'Quiero mover los baby showers de enero.') returning id`,
+    );
+    const ia = new IAGrabada({ ...equipoPlan() });
+    const r = await planSemanal(deps(worker, ia, { EJECUCION_ID: rows[0].id }));
+    expect(r.estado).toBe('ok');
+    const pedido = ia.llamadasDe('director')[0].mensajes[0].contenido;
+    expect(pedido).toContain('El dueño escribió lo que espera de este plan: «Quiero mover los baby showers de enero.»');
+  });
+
   it('una ejecución en curso de hace más de 100 minutos se da por caída y no bloquea (D160)', async () => {
     await admin.query(
       `insert into ejecuciones (tipo, estado, iniciada_en) values ('plan_semanal', 'en_curso', now() - interval '2 hours')`,

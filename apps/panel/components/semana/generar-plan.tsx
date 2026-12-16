@@ -2,11 +2,13 @@
 
 // HU-05: Generar plan ahora, con confirmación. Mientras corre: "Generando…" y enlace a la vista 3D.
 // E3c (D139): en la confirmación se eligen las redes; las sugeridas vienen marcadas, con su motivo.
+// D167: y se puede escribir qué se espera de este plan; el Director lo recibe con el pedido.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { llamarApi } from "@/lib/cliente";
+import { MAX_COMENTARIO_PLAN } from "@/lib/comentario-plan";
 import type { RedPlan } from "@/lib/redes-plan";
 
 export const CONFIRMAR_PLAN =
@@ -31,13 +33,16 @@ export function GenerarPlan({
   const [lanzado, setLanzado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elegidas, setElegidas] = useState<string[]>(() => sugeridas(redes));
+  const [comentario, setComentario] = useState("");
   const generando = enCurso || lanzado;
+  const largo = [...comentario.trim()].length;
 
   async function lanzar() {
     setPreguntando(false);
     setError(null);
     try {
-      await llamarApi(`/api/${marca}/ejecuciones`, "POST", { tipo: "plan_semanal", redes: elegidas });
+      const texto = comentario.trim();
+      await llamarApi(`/api/${marca}/ejecuciones`, "POST", { tipo: "plan_semanal", redes: elegidas, ...(texto ? { comentario: texto } : {}) });
       setLanzado(true);
       router.refresh();
     } catch (e) {
@@ -105,11 +110,28 @@ export function GenerarPlan({
             )}
           </fieldset>
           {redes.length > 0 && elegidas.length === 0 && <p className="mt-2 font-semibold">Elige al menos una red.</p>}
+          <label className="mt-3 block" data-testid="comentario-plan">
+            <span className="font-semibold">¿Qué esperas de este plan?</span> <span className="text-gris">(opcional)</span>
+            <textarea
+              value={comentario}
+              onChange={(e) => setComentario(e.target.value)}
+              rows={3}
+              maxLength={MAX_COMENTARIO_PLAN + 50}
+              placeholder="Por ejemplo: esta semana quiero mover los baby showers de enero y un post para empresas."
+              aria-describedby="comentario-plan-ayuda"
+              className="mt-1 block w-full rounded-lg border-2 border-negro p-2"
+            />
+            <span id="comentario-plan-ayuda" className={`mt-1 block text-xs ${largo > MAX_COMENTARIO_PLAN ? "font-semibold" : "text-gris"}`}>
+              {largo > MAX_COMENTARIO_PLAN
+                ? `Tienes ${largo} caracteres: el máximo es ${MAX_COMENTARIO_PLAN.toLocaleString("es-PE")}.`
+                : `El Director lo tendrá en cuenta al armar el plan. ${largo} de ${MAX_COMENTARIO_PLAN.toLocaleString("es-PE")}.`}
+            </span>
+          </label>
           <div className="mt-3 flex gap-2">
             <button
               type="button"
               onClick={lanzar}
-              disabled={elegidas.length === 0}
+              disabled={elegidas.length === 0 || largo > MAX_COMENTARIO_PLAN}
               className="rounded-full bg-negro px-4 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Generar

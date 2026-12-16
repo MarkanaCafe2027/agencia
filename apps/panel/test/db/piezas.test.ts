@@ -480,6 +480,20 @@ describe('HU-05 · Generar plan ahora', () => {
       expect(r.status).toBe(400);
       expect(await r.json()).toEqual({ error: { codigo: 'RED_NO_ACTIVA', mensaje: 'Estas redes no tienen una cuenta activa: LinkedIn.' } });
     });
+
+    it('D167: guarda el comentario del dueño, sin espacios de sobra; vacío queda en null', async () => {
+      const comentarioDe = async (id: string) => (await admin.query('select comentario from ejecuciones where id = $1', [id])).rows[0].comentario;
+      const id = await generarPlan(panel(), 'markana', async () => {}, undefined, '  Quiero mover los baby showers de enero.  ');
+      expect(await comentarioDe(id)).toBe('Quiero mover los baby showers de enero.');
+      await admin.query(`update ejecuciones set estado = 'ok'`);
+      expect(await comentarioDe(await generarPlan(panel(), 'markana', async () => {}, undefined, '   '))).toBeNull();
+    });
+
+    it('D167: rechaza un comentario de más de 1000 caracteres o que no es texto, sin crear la ejecución', async () => {
+      await rechaza(generarPlan(panel(), 'markana', async () => {}, undefined, 'a'.repeat(1001)), 400, 'COMENTARIO_INVALIDO');
+      await rechaza(generarPlan(panel(), 'markana', async () => {}, undefined, 42), 400, 'COMENTARIO_INVALIDO');
+      expect((await admin.query('select count(*)::int as n from ejecuciones')).rows[0].n).toBe(0);
+    });
   });
 
   describe('POST /api/markana/ejecuciones con LANZADOR=local', () => {

@@ -5,6 +5,7 @@
 //                      con TAREA y las variables como variables de entorno propias de esa ejecución.
 
 import type pg from "pg";
+import { leerComentarioPlan } from "./comentario-plan";
 import { ErrorApi } from "./errores";
 import { tokenGoogle } from "./google";
 import type { Marca } from "./marcas";
@@ -93,7 +94,11 @@ export async function generarPlan(
   marca: Marca,
   lanzar: Lanzar = lanzarDesdeEntorno,
   redesPedidas?: unknown,
+  /** D167: lo que el dueño espera de este plan (opcional). */
+  comentarioPedido?: unknown,
 ): Promise<string> {
+  const comentario = leerComentarioPlan(comentarioPedido);
+  if (!comentario.ok) throw new ErrorApi(400, "COMENTARIO_INVALIDO", comentario.mensaje);
   const redes = elegirRedes(redesPedidas, await redesParaPlan(db));
   const c = await db.connect();
   let id: string;
@@ -111,8 +116,8 @@ export async function generarPlan(
     );
     if (rowCount) throw new ErrorApi(409, "EJECUCION_EN_CURSO", "Ya se está generando un plan. Espera a que termine.");
     const { rows } = await c.query(
-      `insert into ejecuciones (tipo, estado, redes) values ('plan_semanal', 'en_curso', $1) returning id`,
-      [redes],
+      `insert into ejecuciones (tipo, estado, redes, comentario) values ('plan_semanal', 'en_curso', $1, $2) returning id`,
+      [redes, comentario.valor],
     );
     id = rows[0].id;
     await c.query("commit");
