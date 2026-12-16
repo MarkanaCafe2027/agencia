@@ -76,15 +76,15 @@ function generadorFalso(costoUsd: number, falla = false): GeneradorMedios & { pe
 }
 
 describe('005_medios.sql', () => {
-  it('trae los 15 proveedores (8 de 005, 6 de audio en 006 y Gemini Image en 016), los interruptores apagados y las reglas de CLAUDE.md', async () => {
+  it('trae los 17 proveedores (8 de 005, 6 de audio en 006, Gemini Image en 016 y Kling 4 en 025), los interruptores apagados y las reglas de CLAUDE.md', async () => {
     expect((await filas('select clave from proveedores_medios order by clave')).map((r) => r.clave)).toEqual([
-      'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
+      'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'kling_4', 'kling_4_flash', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
       'simulado_musica', 'simulado_video', 'simulado_voz', 'vertex_gemini_imagen', 'vertex_imagen', 'vertex_lyria', 'vertex_veo',
     ]);
     expect(await filas(`select m.tipo, p.clave, m.habilitado from medios_config m join proveedores_medios p on p.id = m.proveedor_id order by m.tipo`))
       .toEqual([
         { tipo: 'imagen', clave: 'vertex_gemini_imagen', habilitado: false }, { tipo: 'musica', clave: 'vertex_lyria', habilitado: false },
-        { tipo: 'video', clave: 'vertex_veo', habilitado: false }, { tipo: 'voz', clave: 'google_tts_chirp3', habilitado: false },
+        { tipo: 'video', clave: 'kling_4_flash', habilitado: false }, { tipo: 'voz', clave: 'google_tts_chirp3', habilitado: false },
       ]);
     expect((await filas(`select secreto from proveedores_medios where clave = 'flux'`))[0].secreto).toBe('markana-flux-key');
     const reglas = await filas(`select tipo, valor from reglas_estilo where tipo like 'max_%' order by tipo`);

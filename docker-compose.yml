@@ -32,7 +32,7 @@ services:
       DB_HOST: db
       ALMACENAMIENTO: emulador
       STORAGE_EMULATOR_HOST: http://gcs:4443
-      MEDIOS_MODO: simulado
+      MEDIOS_MODO: real
     depends_on:
       db: { condition: service_healthy }
       gcs: { condition: service_started }

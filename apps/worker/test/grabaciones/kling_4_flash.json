@@ -1,0 +1,11 @@
+{
+  "fuente": "Formato de la API oficial de Kling (image-to-video de Kling 4.0 Flash y consulta en /tasks) según su documentación pública en kling.ai/document-api. No es una llamada real: se confirma con la primera pieza en modo real (D173).",
+  "proveedor": { "clave": "kling_4_flash", "nombre": "Kling 4.0 Flash", "modelo": "kling-4.0-flash", "secreto": "markana-kling-key", "costoUnidad": 0.094 },
+  "env": { "MARKANA_KLING_KEY": "clave-de-prueba-kling" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://api-singapore.klingai.com/image-to-video/kling-4.0-flash", "respuesta": { "status": 200, "json": { "code": 0, "message": "", "request_id": "c0ffee00-1111-4222-8333-444455556666", "data": { "id": "873420001234567890", "status": "submitted", "create_time": 1797400000000, "update_time": 1797400000000 } } } },
+    { "metodo": "GET", "url": "https://api-singapore.klingai.com/tasks?task_ids=873420001234567890", "respuesta": { "status": 200, "json": { "code": 0, "message": "", "data": [{ "id": "873420001234567890", "status": "processing", "message": "" }] } } },
+    { "metodo": "GET", "url": "https://api-singapore.klingai.com/tasks?task_ids=873420001234567890", "respuesta": { "status": 200, "json": { "code": 0, "message": "", "data": [{ "id": "873420001234567890", "status": "succeeded", "message": "", "outputs": [{ "type": "video", "url": "https://v16-kling-fdl.klingai.com/bs2/upload-ylab-stunt/output_873420001234567890.mp4", "watermark_url": "", "duration": "3.04" }], "usage": { "output_duration": "3" }, "billing": [{ "charge_type": "unit", "amount": 1.8, "currency": "unit" }] }] } } },
+    { "metodo": "GET", "url": "https://v16-kling-fdl.klingai.com/bs2/upload-ylab-stunt/output_873420001234567890.mp4", "respuesta": { "status": 200, "cuerpo": "<video>", "tipo": "video/mp4" } }
+  ]
+}

@@ -4,6 +4,7 @@
 import { flux } from './flux.js';
 import type { EntornoMedios } from './http.js';
 import { klingImagen, klingVideo } from './kling.js';
+import { klingOficial } from './kling_oficial.js';
 import { runway } from './runway.js';
 import { ErrorMedios, type DatosProveedor, type GeneradorMedios } from './tipos.js';
 import { vertexGeminiImagen, vertexImagen, vertexVeo } from './vertex.js';
@@ -15,6 +16,9 @@ const FABRICAS: Record<string, (p: DatosProveedor, e: EntornoMedios) => Generado
   flux,
   kling_imagen: klingImagen,
   kling_video: klingVideo,
+  // D173: API oficial de Kling, con la clave del Developer Console.
+  kling_4_flash: klingOficial,
+  kling_4: klingOficial,
   runway,
 };
 
