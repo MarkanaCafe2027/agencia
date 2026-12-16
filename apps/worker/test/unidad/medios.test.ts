@@ -55,7 +55,7 @@ describe('escenas y prompts', () => {
   });
 
   it('sin segundos usa 5 por escena; sin prompt usa lo que se ve en la escena', () => {
-    expect(escenasDeVideo({}, { escenas: [{ visual: 'Vaso frío en el jardín' }] })).toEqual([{ prompt: 'Vaso frío en el jardín', segundos: 5 }]);
+    expect(escenasDeVideo({}, { escenas: [{ visual: 'Vaso frío en el jardín' }] })).toEqual([{ prompt: 'Vaso frío en el jardín', segundos: 5, indice: 0 }]);
   });
 
   it('formato: el del Director de arte, o 9:16 para historias y reels y 4:5 para el resto', () => {

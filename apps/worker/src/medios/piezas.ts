@@ -5,6 +5,7 @@ import { avisar } from '../avisos.js';
 import { almacenDesdeEntorno, type Almacen } from '../almacen.js';
 import type { Dependencias } from '../tipos.js';
 import { montarVideoDePieza } from '../editor/index.js';
+import { MAX_REFERENCIAS_IMAGEN, MAX_REFERENCIAS_VIDEO, pideCierreOLogo, referenciasDePrompt, uuidsEnTexto, type FilaReferencia } from './referencias.js';
 import type { OpcionesAudio } from '../audio/index.js';
 import {
   elegirProveedores, formatoDePieza, generarMedio, opcionesMediosDesdeEntorno,
@@ -53,20 +54,26 @@ export function promptsDeArte(arte: Record<string, unknown>): { prompt: string; 
 /**
  * Escenas del video, con sus segundos. Usa los prompts del Director de arte (en inglés) y los
  * segundos de las escenas del Productor de video; el total no pasa de 15 s (la última se acorta).
+ * Una escena que pide la tarjeta de cierre o el logo se salta: el editor monta el cierre (D166).
+ * `indice` es la escena del guion, para que el texto en pantalla siga con su clip.
  */
-export function escenasDeVideo(arte: Record<string, unknown>, guion: Record<string, unknown>): { prompt: string; segundos: number }[] {
+export function escenasDeVideo(
+  arte: Record<string, unknown>,
+  guion: Record<string, unknown>,
+): { prompt: string; segundos: number; indice: number }[] {
   const prompts = promptsDeArte(arte);
   const escenas = Array.isArray((guion as any).escenas) ? ((guion as any).escenas as any[]) : [];
   const n = Math.max(prompts.length, escenas.length);
-  const salida: { prompt: string; segundos: number }[] = [];
+  const salida: { prompt: string; segundos: number; indice: number }[] = [];
   let total = 0;
   for (let i = 0; i < n && total < MAX_SEGUNDOS_VIDEO; i++) {
     const base = prompts[i]?.prompt || textos(escenas[i]?.visual);
     if (!base) continue;
+    if (pideCierreOLogo(base) || pideCierreOLogo(textos(escenas[i]?.visual))) continue;
     const prompt = prompts[i]?.movimiento ? `${base}. Camera: ${prompts[i].movimiento}` : base;
     const pedidos = Number(escenas[i]?.segundos);
     const segundos = Math.min(Number.isFinite(pedidos) && pedidos > 0 ? Math.round(pedidos) : 5, MAX_SEGUNDOS_VIDEO - total);
-    salida.push({ prompt, segundos });
+    salida.push({ prompt, segundos, indice: i });
     total += segundos;
   }
   return salida;
@@ -78,23 +85,42 @@ function tipoDe(c: PiezaParaMedios['combinacion']): TipoMedio | null {
   return null;
 }
 
-async function referenciaPrincipal(
+/**
+ * Las referencias de la pieza: las de su lista, las del Director de arte y las que nombran sus
+ * prompts. Cada prompt elige las suyas con `referenciasDePrompt` (D166); los bytes se leen una vez.
+ */
+async function referenciasDePieza(
   deps: Pick<Dependencias, 'db'>,
   almacen: Almacen,
   p: PiezaParaMedios,
-): Promise<{ referencia?: Referencia; ids: string[]; fotoBase: string | null }> {
-  const ids = soloUuids([...p.referencias, ...(Array.isArray(p.arte.referencias) ? p.arte.referencias : [])]);
-  if (!ids.length) return { ids, fotoBase: null };
+  prompts: string[],
+): Promise<{ filas: FilaReferencia[]; fotoBase: string | null; leer: (ids: string[]) => Promise<Referencia[]> }> {
+  const ids = soloUuids([
+    ...p.referencias,
+    ...(Array.isArray(p.arte.referencias) ? p.arte.referencias : []),
+    ...prompts.flatMap(uuidsEnTexto),
+  ]);
+  const cache = new Map<string, Referencia>();
+  if (!ids.length) return { filas: [], fotoBase: null, leer: async () => [] };
   // Solo las que existen y no están archivadas; con foto_subida, la foto del dueño va primero.
   const { rows } = await deps.db.query(
-    `select id, archivo, origen from referencias_marca where id = any($1::uuid[]) and activa
+    `select id, archivo, origen, categoria from referencias_marca where id = any($1::uuid[]) and activa
       order by (origen = 'subida' and $2::boolean) desc, array_position($1::uuid[], id)`,
     [ids, p.modo_fuente === 'foto_subida'],
   );
-  if (!rows.length) return { ids: [], fotoBase: null };
-  const fotoBase = p.modo_fuente === 'foto_subida' ? (rows.find((r) => r.origen === 'subida')?.id ?? null) : null;
-  const primera = rows[0];
-  return { referencia: { ruta: primera.archivo, bytes: await almacen.leer(primera.archivo) }, ids: rows.map((r) => r.id), fotoBase };
+  const filas = rows as FilaReferencia[];
+  const fotoBase = p.modo_fuente === 'foto_subida' ? (filas.find((r) => r.origen === 'subida')?.id ?? null) : null;
+  const leer = async (elegidas: string[]) => {
+    const salida: Referencia[] = [];
+    for (const id of elegidas) {
+      const f = filas.find((x) => x.id === id);
+      if (!f) continue;
+      if (!cache.has(id)) cache.set(id, { ruta: f.archivo, bytes: await almacen.leer(f.archivo) });
+      salida.push(cache.get(id)!);
+    }
+    return salida;
+  };
+  return { filas, fotoBase, leer };
 }
 
 async function marcar(deps: Pick<Dependencias, 'db'>, id: string, cambios: { archivo?: string; etiquetaIa?: boolean; fotoBase?: string | null; alerta: string | null }) {
@@ -121,29 +147,51 @@ export async function mediosDePieza(
 
   const formato = formatoDePieza(p.formato, p.arte.formato);
   try {
-    const ref = await referenciaPrincipal(deps, almacen, p);
+    const prompts = tipo === 'imagen' ? promptsDeArte(p.arte).slice(0, p.combinacion === 'texto_carrusel' ? 10 : 1) : [];
+    const escenas = tipo === 'video' ? escenasDeVideo(p.arte, p.guion) : [];
+    const ref = await referenciasDePieza(deps, almacen, p, [...prompts.map((x) => x.prompt), ...escenas.map((x) => x.prompt)]);
+    // Cada prompt con sus referencias (D166): la primera también va como `referencia` para los
+    // proveedores que aceptan una sola.
+    const pedidoCon = async (prompt: string, max: number) => {
+      const r = referenciasDePrompt(prompt, ref.filas, max, ref.fotoBase);
+      const imagenes = await ref.leer(r.ids);
+      return { prompt: r.prompt, referencia: imagenes[0], referencias: imagenes, ids: r.ids };
+    };
     let archivo: string;
     let alerta: string | null = null;
     if (tipo === 'imagen') {
-      const prompts = promptsDeArte(p.arte).slice(0, p.combinacion === 'texto_carrusel' ? 10 : 1);
       if (!prompts.length) throw new ErrorMedios('SIN_PROMPT', 'el Director de arte no dejó prompts para esta pieza');
       const hechos = [];
       for (const { prompt } of prompts) {
-        hechos.push(await generarMedio(deps, almacen, eleccion, { piezaId: p.id, pedido: { prompt, tipo, formato, referencia: ref.referencia }, referencias: ref.ids }, opciones));
+        const r = await pedidoCon(prompt, MAX_REFERENCIAS_IMAGEN);
+        hechos.push(
+          await generarMedio(
+            deps, almacen, eleccion,
+            { piezaId: p.id, pedido: { prompt: r.prompt, tipo, formato, referencia: r.referencia, referencias: r.referencias }, referencias: r.ids },
+            opciones,
+          ),
+        );
       }
       // En un carrusel la pieza muestra la primera; todas quedan en medios_generados.
       archivo = hechos[0].archivo;
     } else {
-      const escenas = escenasDeVideo(p.arte, p.guion);
       if (!escenas.length) throw new ErrorMedios('SIN_PROMPT', 'el Director de arte no dejó escenas para este video');
       const clips = [];
       for (const e of escenas) {
-        const g = await generarMedio(deps, almacen, eleccion, { piezaId: p.id, pedido: { prompt: e.prompt, tipo, formato, referencia: ref.referencia, segundos: e.segundos }, referencias: ref.ids }, opciones);
+        const r = await pedidoCon(e.prompt, MAX_REFERENCIAS_VIDEO);
+        const g = await generarMedio(
+          deps, almacen, eleccion,
+          { piezaId: p.id, pedido: { prompt: r.prompt, tipo, formato, referencia: r.referencia, segundos: e.segundos }, referencias: r.ids },
+          opciones,
+        );
         clips.push(g);
       }
+      // Sin las escenas que se saltaron (cierre o logo): el texto en pantalla sigue con su clip.
+      const escenasGuion = Array.isArray((p.guion as any).escenas) ? ((p.guion as any).escenas as unknown[]) : null;
+      const guion = escenasGuion ? { ...p.guion, escenas: escenas.map((e) => escenasGuion[e.indice] ?? {}) } : p.guion;
       // Pasos 8.3 a 8.5: voces, música, subtítulos, cierre y volumen a -14 LUFS.
       const montado = await montarVideoDePieza(
-        deps, almacen, { id: p.id, guion: p.guion, audio: p.audio ?? {}, montaje: p.montaje ?? {} }, clips, formato, elecciones, opciones,
+        deps, almacen, { id: p.id, guion, audio: p.audio ?? {}, montaje: p.montaje ?? {} }, clips, formato, elecciones, opciones,
       );
       archivo = montado.archivo;
       alerta = montado.alerta;

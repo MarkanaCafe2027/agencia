@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { pareceIngles } from './audio/idioma.js';
+import { pideCierreOLogo } from './medios/referencias.js';
 import { llamarAgente } from './especialista.js';
 import { extraerJson } from './json.js';
 import { esquemaPieza, fallosDePieza, type Ficha, type Pieza } from './piezas.js';
@@ -92,6 +93,10 @@ export function validarParte(
       if (!r.success) return { ok: false, error: errorZod(r.error) };
       const n = r.data.prompts.length;
       if (f.combinacion === 'texto_carrusel' && (n < 3 || n > 10)) return { ok: false, error: `un carrusel necesita de 3 a 10 prompts; trae ${n}` };
+      // D166: el cierre con el logo lo monta el editor; la IA no dibuja logos.
+      if (r.data.prompts.some((x) => pideCierreOLogo(x.prompt))) {
+        return { ok: false, error: 'un prompt pide el logo o la tarjeta de cierre: el editor pone el cierre con el logo oficial; quita ese prompt' };
+      }
       return { ok: true, valor: r.data };
     }
     case 'productor_video': {
@@ -99,6 +104,10 @@ export function validarParte(
       if (!r.success) return { ok: false, error: errorZod(r.error) };
       const d = r.data.duracion_s;
       if (d !== undefined && (d < 10 || d > 15)) return { ok: false, error: `el video dura ${d} s: tiene que durar de 10 a 15 segundos` };
+      // D166: el cierre no es una escena; va en "cierre" y lo arma el editor con el logo oficial.
+      if (r.data.escenas.some((e) => typeof (e as { visual?: unknown }).visual === 'string' && pideCierreOLogo((e as { visual: string }).visual))) {
+        return { ok: false, error: 'una escena es el cierre con el logo: el cierre no es una escena, va en "cierre" y lo arma el editor' };
+      }
       return { ok: true, valor: r.data };
     }
     case 'productor_audio': {

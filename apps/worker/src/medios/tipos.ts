@@ -23,6 +23,8 @@ export interface PedidoMedio {
   formato: FormatoMedio;
   /** La imagen del libro de marca o la foto subida que el medio debe respetar. */
   referencia?: Referencia;
+  /** Todas las que nombra el prompt, en orden («reference image 1, 2…»); la primera es `referencia` (D166). */
+  referencias?: Referencia[];
   /** Solo video. */
   segundos?: number;
 }

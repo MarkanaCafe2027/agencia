@@ -95,7 +95,7 @@ describe('respuestas grabadas: cada adaptador entrega lo mismo que el simulado',
     expect(r.costoUsd).toBeCloseTo(0.6);
     expect(await duracion(r.bytes)).toBeCloseTo(1, 1);
     const inicio = vistos[1].cuerpo;
-    expect(inicio.parameters).toMatchObject({ aspectRatio: '9:16', durationSeconds: 4, generateAudio: false, sampleCount: 1 });
+    expect(inicio.parameters).toMatchObject({ aspectRatio: '9:16', durationSeconds: 4, generateAudio: false, sampleCount: 1, resolution: '1080p' });
     expect(inicio.parameters.negativePrompt).toMatch(/logo/);
     expect(inicio.instances[0].image.mimeType).toBe('image/png');
     expect(vistos[2].cuerpo.operationName).toMatch(/operations\//);

@@ -46,12 +46,13 @@ Los PDF originales están junto a cada `.md` en `docs/`. Si el texto de un `.md`
 **Video:** de 10 a 15 segundos. El Editor de video rechaza más de 15.
 
 **Imagen (Director de arte y generador):**
+- Calidad de fotografía comercial profesional de bebidas, natural y no plástica; nunca estilo «foto de celular» (decisión del dueño, D166). Cada prompt recibe las fotos de producto que nombra, nunca el logo; y el cierre con el logo de los videos lo monta el editor, no la IA.
 - Luz natural de día. La bebida es la protagonista: manos y detalles (latte art, hielo, vasos).
 - Fondos de jardín, madera o lino, claros y con tonos verdes. Para imágenes hechas con IA, también fondos blancos o negros con mucho aire.
 - Nunca flash, noche, filtros fuertes, sepia, estilo vintage, marrones, tonos tierra ni fondos desordenados.
 - Nunca caras de invitados sin su permiso. No hay personas generadas en primer plano: como mucho manos.
 - Nunca logos inventados o redibujados por la IA. El logo y el texto se ponen después con las plantillas (post producto, post frase, post evento, post testimonio, historia encuesta, historia reserva, historia menú).
-- Ejemplo de prompt: "Paper cup from reference vaso_papel on a light wooden table in a garden, morning natural light, white and green tones, no text, no logo".
+- Ejemplo de prompt: "Professional commercial beverage photography of the paper cup from reference vaso_papel on a light wooden table with a white linen napkin in a garden, soft diffused morning daylight, 85mm lens, f/2.8, shallow depth of field, clean negative space at the top, white and green tones, no text, no logo".
 
 **Logo:** solo las versiones de `markana_marca/logos/`, sin estirar, girar, recolorear ni agregar efectos. El verde menta sobre blanco está aprobado. Fuera de ese logo, el menta y el menta claro nunca van como texto o línea sobre blanco.
 

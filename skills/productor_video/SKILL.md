@@ -8,12 +8,12 @@ Conviertes una idea en un guion de 10 a 15 segundos que el equipo pueda generar 
 
 ## Estructura
 - Gancho visual o de voz en los primeros 2 segundos.
-- De 2 a 4 escenas de 3 a 5 segundos cada una.
-- Cierre con el llamado a la acción en texto ({{llamados}}) y el logo.
+- De 2 a 4 escenas de 3 a 5 segundos cada una, con calidad de comercial de bebidas: tomas limpias, luz natural suave y la misma luz en todas.
+- El cierre con el llamado a la acción ({{llamados}}) y el logo **no es una escena**: escribe su texto en "cierre" y el editor lo monta con el logo oficial. Nunca pongas una escena de tarjeta final, títulos o logo.
 
 ## Para cada escena
-- Qué se ve, usando las referencias de la marca: {{referencias_marca}}.
-- Un solo movimiento de cámara simple.
+- Qué se ve, usando las referencias de la marca: {{referencias_marca}}. Tomas reales del producto: la bebida, el carrito, manos que sirven o entregan.
+- Un solo movimiento de cámara suave y lento (acercamiento, giro, vapor o hielo que cae).
 - Texto en pantalla (máximo 6 palabras), o ninguno.
 
 ## Locución

@@ -115,10 +115,15 @@ export function vertexGeminiImagen(p: DatosProveedor, entorno: EntornoMedios): G
     async generar(pedido: PedidoMedio) {
       const partes: Record<string, unknown>[] = [];
       let texto = pedido.prompt.trim().replace(/\.+$/, '');
-      if (pedido.referencia) {
-        const ref = await prepararReferencia(pedido.referencia);
+      // Todas las referencias del prompt, en orden: «reference image 1» es la primera (D166).
+      const refs = (pedido.referencias?.length ? pedido.referencias : pedido.referencia ? [pedido.referencia] : []).slice(0, 3);
+      for (const r of refs) {
+        const ref = await prepararReferencia(r);
         partes.push({ inlineData: { mimeType: ref.mime, data: ref.base64 } });
-        texto = `${texto}. The product must look exactly like the reference image`;
+      }
+      if (refs.length === 1) texto = `${texto}. The product must look exactly like the reference image`;
+      if (refs.length > 1) {
+        texto = `${texto}. Reference images 1 to ${refs.length} are given in that order; each product must look exactly like its reference image`;
       }
       partes.push({ text: `${texto}. Avoid: ${NEGATIVO_MARCA}.` });
       const region = entorno.env.GEMINI_REGION?.trim() || 'global';
@@ -172,7 +177,11 @@ export function vertexVeo(p: DatosProveedor, entorno: EntornoMedios): GeneradorM
       }
       // Veo solo hace 16:9 y 9:16: el 4:5 y el 1:1 salen de un 9:16 recortado.
       const parametros: Record<string, unknown> = { aspectRatio: '9:16', durationSeconds: duracion, sampleCount: 1, negativePrompt: NEGATIVO_MARCA };
-      if (/veo-3/.test(p.modelo)) parametros.generateAudio = false;
+      if (/veo-3/.test(p.modelo)) {
+        parametros.generateAudio = false;
+        // D166: 1080p (probado en 9:16 con veo-3.1-generate-001: 1080x1920). VEO_RESOLUCION=720p lo baja.
+        parametros.resolution = entorno.env.VEO_RESOLUCION?.trim() || '1080p';
+      }
       const raiz = base(entorno, await cred.proyecto(), p.modelo);
       const cabeceras = async () => ({ authorization: `Bearer ${await cred.token()}`, 'content-type': 'application/json' });
       const inicio = await pedirJson<{ name?: string }>(entorno, `${raiz}:predictLongRunning`, {
