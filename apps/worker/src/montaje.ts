@@ -7,12 +7,16 @@
 
 import { almacenDesdeEntorno } from './almacen.js';
 import { avisar } from './avisos.js';
+import { pareceIngles } from './audio/idioma.js';
 import { cargarVoces } from './audio/index.js';
-import { cargarValores } from './config.js';
-import { lineasDeVoz, montarVideoDePieza, siguienteVoz, type OrigenMontaje, type Previo } from './editor/index.js';
+import { cargarAgentes, cargarValores } from './config.js';
+import { lineasDeVoz, montarVideoDePieza, promptDeMusica, siguienteVoz, type OrigenMontaje, type Previo } from './editor/index.js';
 import type { Edl, VozEntrada } from './editor/edl.js';
+import { llamarAgente } from './especialista.js';
+import type { Mensaje } from './ia.js';
+import { extraerJson } from './json.js';
 import { elegirProveedores, formatoDePieza, opcionesMediosDesdeEntorno, type Eleccion, type TipoConfig } from './medios/index.js';
-import type { Dependencias } from './tipos.js';
+import type { ConfigAgente, Dependencias } from './tipos.js';
 
 export const PARTES = { voz: 'otra_voz', musica: 'otra_musica', montaje: 'volver_a_montar' } as const satisfies Record<string, OrigenMontaje>;
 export type Parte = keyof typeof PARTES;
@@ -34,6 +38,58 @@ const json = (v: unknown): Record<string, unknown> => {
   }
 };
 
+/** Intentos del Productor de audio para pasar a inglés el prompt de la música (D165). */
+export const INTENTOS_MUSICA_EN_INGLES = 2;
+
+/**
+ * D165: «Otra música» en una pieza de antes de D163 reusa un prompt en español, y Lyria solo acepta
+ * inglés. Si el prompt no está en inglés, el Productor de audio lo reescribe (mismo género,
+ * instrumentos, bpm, ánimo y duración) y se devuelve el audio con el prompt nuevo. Si ya está en
+ * inglés, devuelve null y no llama a nadie.
+ */
+export async function musicaEnIngles(
+  deps: Dependencias,
+  ejecucionId: string,
+  productorAudio: () => Promise<ConfigAgente | undefined>,
+  audio: Record<string, unknown>,
+  guion: Record<string, unknown>,
+): Promise<Record<string, unknown> | null> {
+  const prompt = promptDeMusica(audio, guion);
+  if (!prompt || pareceIngles(prompt)) return null;
+  const agente = await productorAudio();
+  if (!agente) throw new Error('El prompt de la música está en español y no está activo el Productor de audio para pasarlo a inglés.');
+  const mensajes: Mensaje[] = [
+    {
+      rol: 'user',
+      contenido: [
+        `Esta pieza ya tiene su música, pero el prompt está en español: «${prompt}».`,
+        'El generador de música (Lyria) solo acepta inglés. Reescríbelo en inglés con el mismo género, instrumentos, bpm, ánimo y duración.',
+        'No nombres canciones, villancicos ni artistas.',
+        'Responde solo el JSON: {"musica": {"prompt": "..."}}',
+      ].join('\n'),
+    },
+  ];
+  for (let intento = 1; intento <= INTENTOS_MUSICA_EN_INGLES; intento++) {
+    const texto = await llamarAgente(deps, ejecucionId, agente, mensajes);
+    let nuevo: unknown;
+    try {
+      const j = extraerJson(texto) as any;
+      nuevo = typeof j?.musica === 'string' ? j.musica : (j?.musica?.prompt ?? j?.prompt);
+    } catch {
+      nuevo = undefined;
+    }
+    if (typeof nuevo === 'string' && nuevo.trim() && pareceIngles(nuevo)) {
+      const antes = audio.musica && typeof audio.musica === 'object' && !Array.isArray(audio.musica) ? (audio.musica as Record<string, unknown>) : {};
+      return { ...audio, musica: { ...antes, prompt: nuevo.trim() } };
+    }
+    mensajes.push(
+      { rol: 'assistant', contenido: texto },
+      { rol: 'user', contenido: 'Ese prompt no está en inglés o no es el JSON pedido. Responde solo {"musica": {"prompt": "..."}} con el prompt en inglés.' },
+    );
+  }
+  throw new Error('El Productor de audio no pudo pasar a inglés el prompt de la música.');
+}
+
 export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMontaje> {
   const { db, variables } = deps;
   const { rows: ej } = await db.query(`insert into ejecuciones (tipo, estado) values ('montaje', 'en_curso') returning id`);
@@ -41,7 +97,8 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
   let nombreMarca: string = deps.marca;
   const piezaId = variables.PIEZA_ID ?? '';
   try {
-    nombreMarca = (await cargarValores(deps)).valores.marca;
+    const { valores } = await cargarValores(deps);
+    nombreMarca = valores.marca;
     const parte = variables.PARTE as Parte;
     if (!UUID.test(piezaId)) throw new Error('Falta PIEZA_ID o no es válido.');
     if (!(parte in PARTES)) throw new Error('PARTE debe ser voz, musica o montaje.');
@@ -86,6 +143,12 @@ export async function rehacerMontaje(deps: Dependencias): Promise<ResultadoMonta
     } else if (parte === 'musica') {
       elecciones.set('musica', await elegirProveedores(deps, 'musica', opciones));
       if (!elecciones.get('musica')!.habilitado) throw new Error('La música está apagada en Ajustes › Medios.');
+      // Una pieza de antes de D163 tiene la música en español: se pasa a inglés y se guarda (D165).
+      const audioIngles = await musicaEnIngles(deps, ejecucionId, async () => (await cargarAgentes(db, valores)).get('productor_audio'), datos.audio, datos.guion);
+      if (audioIngles) {
+        datos.audio = audioIngles;
+        await db.query(`update piezas set guion_video = $2 where id = $1`, [piezaId, JSON.stringify({ ...g, audio: audioIngles })]);
+      }
       previo.voces = vocesPrevias;
     } else {
       previo.voces = vocesPrevias;
