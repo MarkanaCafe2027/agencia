@@ -33,6 +33,22 @@ describe('pareceIngles', () => {
       expect(pareceIngles(t), t).toBe(false);
     }
   });
+
+  it('D174: un acento no descarta un prompt en inglés (la marca o una frase suelta)', () => {
+    for (const t of [
+      'Warm instrumental lo-fi, 86 bpm, acoustic guitar, soft kalimba and light percussion for a year-end gathering at Markana Café',
+      'Cheerful acoustic guitar and soft piano with light percussion, festive mood for a fin de año celebration',
+      'Markana Café morning vibe, soft piano',
+    ]) {
+      expect(pareceIngles(t), t).toBe(true);
+    }
+  });
+
+  it('D174: un prompt en español con una palabra en inglés sigue sin pasar', () => {
+    for (const t of ['Lo-fi cálido para una reunión de fin de año', 'música acústica con piano', 'Música navideña, alegre y suave']) {
+      expect(pareceIngles(t), t).toBe(false);
+    }
+  });
 });
 
 describe('Productor de audio en el plan por piezas', () => {
