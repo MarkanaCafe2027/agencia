@@ -263,6 +263,15 @@ describe('foto de la Agencia y detalle de un paso', () => {
     expect((await fotoAgencia(db('markana'), vieja)).ejecucion!.id).toBe(vieja);
   });
 
+  it('D177: una ejecución «en curso» de más de 100 minutos se cierra como error y no tapa a la última', async () => {
+    const colgada = await ejecucion('en_curso', "now() - interval '17 hours'");
+    const ultima = await ejecucion('ok', "now() - interval '5 hours'");
+    const f = await fotoAgencia(db('markana'));
+    expect(f.ejecucion!.id).toBe(ultima);
+    expect(f.recientes.find((e) => e.id === colgada)).toMatchObject({ estado: 'error' });
+    expect(f.recientes.find((e) => e.id === colgada)!.terminada_en).not.toBeNull();
+  });
+
   it('sin ejecución en curso, muestra la última; sin ninguna, ejecucion es null', async () => {
     expect(await fotoAgencia(db('markana'))).toMatchObject({ ejecucion: null, pasos: [], recientes: [] });
     await ejecucion('ok', "now() - interval '2 days'");

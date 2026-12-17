@@ -12,7 +12,24 @@ import type { Marca } from "./marcas";
 import { elegirRedes, redesParaPlan } from "./redes-plan";
 
 /** Igual que el worker: una ejecución en curso por más de 100 minutos se da por caída (el trabajo dura 90, D160). */
-const MINUTOS_CAIDA = 100;
+export const MINUTOS_CAIDA = 100;
+
+type Consulta = Pick<pg.Pool, "query">;
+
+/**
+ * D177: cierra como error las ejecuciones de cualquier tipo que siguen «en curso» después de
+ * MINUTOS_CAIDA. Ningún trabajo dura más de 90 minutos: si Cloud Run lo cortó por tiempo, el
+ * worker no alcanzó a cerrarla y la Agencia la mostraba corriendo para siempre. `tipo` limita a uno.
+ */
+export async function cerrarCaidas(db: Consulta, tipo?: string): Promise<number> {
+  const { rowCount } = await db.query(
+    `update ejecuciones set estado = 'error', terminada_en = now()
+      where estado = 'en_curso' and iniciada_en < now() - make_interval(mins => $1)
+        and ($2::text is null or tipo = $2)`,
+    [MINUTOS_CAIDA, tipo ?? null],
+  );
+  return rowCount ?? 0;
+}
 
 export type Lanzar = (marca: Marca, tarea: string, variables: Record<string, string>) => Promise<void>;
 
@@ -106,11 +123,7 @@ export async function generarPlan(
     await c.query("begin");
     // Mismo bloqueo que el worker: dos clics seguidos no crean dos ejecuciones.
     await c.query(`select pg_advisory_xact_lock(hashtext('plan_semanal'))`);
-    await c.query(
-      `update ejecuciones set estado = 'error', terminada_en = now()
-        where tipo = 'plan_semanal' and estado = 'en_curso' and iniciada_en < now() - make_interval(mins => $1)`,
-      [MINUTOS_CAIDA],
-    );
+    await cerrarCaidas(c, "plan_semanal");
     const { rowCount } = await c.query(
       `select 1 from ejecuciones where tipo = 'plan_semanal' and estado = 'en_curso'`,
     );

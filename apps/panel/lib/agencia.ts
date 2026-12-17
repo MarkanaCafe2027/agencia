@@ -4,6 +4,7 @@
 
 import type pg from "pg";
 import { ErrorApi } from "./errores";
+import { cerrarCaidas } from "./ejecuciones";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -76,6 +77,8 @@ function ejecucionDesde(r: Record<string, unknown>): EjecucionVista {
 
 export async function fotoAgencia(db: pg.Pool, ejecucionId?: string | null): Promise<FotoAgencia> {
   if (ejecucionId && !UUID.test(ejecucionId)) throw new ErrorApi(404, "EJECUCION_NO_EXISTE", "Esa ejecución no existe.");
+  // D177: una ejecución cortada por tiempo no se muestra como «en curso» para siempre.
+  await cerrarCaidas(db);
   const [agentes, recientes, elegida] = await Promise.all([
     db.query(
       `select a.clave, a.nombre, a.rol, m.model_id as modelo
