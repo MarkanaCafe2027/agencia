@@ -17,6 +17,7 @@ markana-fal-key|MARKANA_FAL_KEY (FAL para Kling, opcional)|0
 markana-runway-key|MARKANA_RUNWAY_KEY (Runway, opcional)|0
 markana-elevenlabs-key|MARKANA_ELEVENLABS_KEY (ElevenLabs, voces reales clonadas con permiso; opcional, D169)|0
 markana-kling-key|MARKANA_KLING_KEY (API oficial de Kling para video, kling.ai/dev/api-key; opcional, D173)|0
+markana-higgsfield-key|MARKANA_HIGGSFIELD_KEY (Higgsfield, respaldo de video: Key ID y Secret como ID:SECRET; opcional, D175)|0
 "
 
 pedir_y_guardar() {

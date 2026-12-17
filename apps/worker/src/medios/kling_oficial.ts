@@ -12,11 +12,9 @@
 // - Cobra el segundo exacto (de 3 a 20 en Flash, de 3 a 30 en 4.0), no clips de 5 o 10.
 // - El audio que genera el modelo se descarta al ajustar el clip (el editor monta voz y música).
 
-import sharp from 'sharp';
-import { COLOR } from '@agencia/estilo';
-import { ajustarVideoAFormato, NEGATIVO_MARCA } from './normalizar.js';
+import { ajustarVideoAFormato, cuadroAlFormato, NEGATIVO_MARCA } from './normalizar.js';
 import { claveDe, descargar, MAX_VIDEO, pedirJson, sondear, type EntornoMedios } from './http.js';
-import { ErrorMedios, PX, type DatosProveedor, type FormatoMedio, type GeneradorMedios, type PedidoMedio } from './tipos.js';
+import { ErrorMedios, type DatosProveedor, type FormatoMedio, type GeneradorMedios, type PedidoMedio } from './tipos.js';
 
 export const BASE_KLING = 'https://api-singapore.klingai.com';
 
@@ -50,20 +48,9 @@ export function segundosKlingOficial(modelo: string, segundos: number): number {
   return Math.min(limites.max, Math.max(limites.min, Math.ceil(segundos)));
 }
 
-/**
- * La foto inicial, recortada a la proporción del formato (la del video que devuelve Kling) con 1536
- * px de lado mayor. Las referencias con fondo transparente quedan sobre blanco. Base64 sin prefijo.
- */
+/** La foto inicial recortada al formato (la proporción del video que devuelve Kling), en base64 sin prefijo. */
 export async function cuadroInicial(bytes: Buffer, formato: FormatoMedio): Promise<string> {
-  const [w, h] = PX[formato];
-  const escala = 1536 / Math.max(w, h);
-  const png = await sharp(bytes)
-    .rotate()
-    .resize(Math.round(w * escala), Math.round(h * escala), { fit: 'cover', position: sharp.strategy.attention })
-    .flatten({ background: COLOR.blanco })
-    .png()
-    .toBuffer();
-  return png.toString('base64');
+  return (await cuadroAlFormato(bytes, formato)).toString('base64');
 }
 
 interface Respuesta<T> {

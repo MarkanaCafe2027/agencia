@@ -2,6 +2,7 @@
 // medios_config elige cuál se usa. Se conectan de verdad en la nube (subpasos 13.7 a 13.9).
 
 import { flux } from './flux.js';
+import { higgsfieldVideo } from './higgsfield.js';
 import type { EntornoMedios } from './http.js';
 import { klingImagen, klingVideo } from './kling.js';
 import { klingOficial } from './kling_oficial.js';
@@ -19,6 +20,9 @@ const FABRICAS: Record<string, (p: DatosProveedor, e: EntornoMedios) => Generado
   // D173: API oficial de Kling, con la clave del Developer Console.
   kling_4_flash: klingOficial,
   kling_4: klingOficial,
+  // D175: Higgsfield, respaldo de Kling con otra empresa.
+  higgsfield_seedance: higgsfieldVideo,
+  higgsfield_kling3: higgsfieldVideo,
   runway,
 };
 

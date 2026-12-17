@@ -183,8 +183,8 @@ describe('scripts de infra/', () => {
   });
 
   it('11.5 y 11.8: los secretos viajan por stdin y cada uno lo lee solo su worker', () => {
-    // 3 obligatorias (cada una dos veces), 7 opcionales (con ElevenLabs, D169, y Kling, D173) y la de la consultora en blanco.
-    const entrada = ['opencode-1', 'opencode-1', 'apify-2', 'apify-2', 'clima-3', 'clima-3', 'ig-4', '', '', '', '', '', '', ''].join('\n') + '\n';
+    // 3 obligatorias (cada una dos veces), 8 opcionales (con ElevenLabs, D169, Kling, D173, y Higgsfield, D175) y la de la consultora en blanco.
+    const entrada = ['opencode-1', 'opencode-1', 'apify-2', 'apify-2', 'clima-3', 'clima-3', 'ig-4', '', '', '', '', '', '', '', ''].join('\n') + '\n';
     const r = correr('07_secretos.sh', { entrada });
     expect(r.status, r.stderr).toBe(0);
     expect(crea(r.llamadas).map((l) => l.split(' ')[4])).toEqual(['markana-opencode-key', 'markana-apify', 'markana-clima', 'markana-instagram']);

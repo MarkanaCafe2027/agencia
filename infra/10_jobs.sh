@@ -36,7 +36,7 @@ ENV_COMUN+=",VERTEX_REGION=$VERTEX_REGION,OPENCODE_BASE_URL=$OPENCODE_BASE_URL,P
 [ -n "${FB_PAGE_ID:-}" ] && ENV_COMUN+=",FB_PAGE_ID=$FB_PAGE_ID"
 
 # D169: ElevenLabs habla en el plan y en rehacer (Otra voz, Otra música y la muestra de voz corren ahí).
-MEDIOS="MARKANA_FLUX_KEY=$M-flux-key MARKANA_FAL_KEY=$M-fal-key MARKANA_RUNWAY_KEY=$M-runway-key MARKANA_ELEVENLABS_KEY=$M-elevenlabs-key MARKANA_KLING_KEY=$M-kling-key"
+MEDIOS="MARKANA_FLUX_KEY=$M-flux-key MARKANA_FAL_KEY=$M-fal-key MARKANA_RUNWAY_KEY=$M-runway-key MARKANA_ELEVENLABS_KEY=$M-elevenlabs-key MARKANA_KLING_KEY=$M-kling-key MARKANA_HIGGSFIELD_KEY=$M-higgsfield-key"
 META="IG_TOKEN=$M-instagram FB_PAGE_TOKEN=$M-facebook"
 TENDENCIAS="APIFY_TOKEN=$M-apify CLIMA_API_KEY=$M-clima"
 

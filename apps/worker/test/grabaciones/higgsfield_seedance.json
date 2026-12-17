@@ -1,0 +1,14 @@
+{
+  "fuente": "Formato de la API de Higgsfield (subida con URL firmada, Seedance 2.0 image-to-video, consulta en status_url y borrado del pedido) según su documentación pública en docs.higgsfield.ai. No es una llamada real: se confirma con la primera pieza en modo real (D175).",
+  "proveedor": { "clave": "higgsfield_seedance", "nombre": "Seedance 2.0 (Higgsfield)", "modelo": "bytedance/seedance-2.0/image-to-video", "secreto": "markana-higgsfield-key", "costoUnidad": 0.08 },
+  "env": { "MARKANA_HIGGSFIELD_KEY": "id-de-prueba:secreto-de-prueba-hf" },
+  "intercambios": [
+    { "metodo": "POST", "url": "https://api.higgsfield.ai/files/generate-upload-url", "respuesta": { "status": 200, "json": { "public_url": "https://cdn.higgsfield.ai/input/5f0c2d1e-escena.png", "upload_url": "https://storage.higgsfield.ai/presigned/5f0c2d1e-escena.png?X-Amz-Signature=abc", "content_type": "image/png", "upload_headers": { "Content-Type": "image/png", "x-amz-tagging": "retention=temporary" } } } },
+    { "metodo": "PUT", "url": "https://storage.higgsfield.ai/presigned/5f0c2d1e-escena.png?X-Amz-Signature=abc", "respuesta": { "status": 200, "texto": "" } },
+    { "metodo": "POST", "url": "https://api.higgsfield.ai/bytedance/seedance-2.0/image-to-video", "respuesta": { "status": 200, "json": { "status": "queued", "request_id": "d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff", "status_url": "https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status", "cancel_url": "https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/cancel", "expires_after": 604800 } } },
+    { "metodo": "GET", "url": "https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status", "respuesta": { "status": 200, "json": { "status": "in_progress", "request_id": "d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff" } } },
+    { "metodo": "GET", "url": "https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff/status", "respuesta": { "status": 200, "json": { "status": "completed", "request_id": "d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff", "expires_at": "2026-12-24T12:05:12.481Z", "video": { "url": "https://cdn.higgsfield.ai/output/d7e6c0f3.mp4" } } } },
+    { "metodo": "GET", "url": "https://cdn.higgsfield.ai/output/d7e6c0f3.mp4", "respuesta": { "status": 200, "cuerpo": "<video>", "tipo": "video/mp4" } },
+    { "metodo": "DELETE", "url": "https://api.higgsfield.ai/requests/d7e6c0f3-6699-4f6c-bb45-2ad7fd9158ff", "respuesta": { "status": 200, "texto": "" } }
+  ]
+}
