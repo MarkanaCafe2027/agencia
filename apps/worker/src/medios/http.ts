@@ -21,8 +21,9 @@ export function entornoMedios(cambios: Partial<EntornoMedios> = {}): EntornoMedi
     fetch: globalThis.fetch,
     env: process.env,
     esperar: (ms) => new Promise((r) => setTimeout(r, ms)),
-    // Imágenes: cada 2 s, hasta 2 minutos. Videos: cada 10 s (plan 8.2), hasta 10 minutos.
-    sondeo: { imagen: { cadaMs: 2_000, veces: 60 }, video: { cadaMs: 10_000, veces: 60 } },
+    // Imágenes: cada 2 s, hasta 2 minutos. Videos: cada 10 s (plan 8.2), hasta 15 minutos (D176:
+    // Kling 4.0 en 1080p pasó de 10 minutos con la cola llena).
+    sondeo: { imagen: { cadaMs: 2_000, veces: 60 }, video: { cadaMs: 10_000, veces: 90 } },
     ...cambios,
   };
 }
@@ -110,13 +111,15 @@ export const MAX_VIDEO = 200 * 1024 * 1024;
 
 /**
  * Consulta el estado hasta que `paso` devuelve un resultado. `paso` devuelve undefined mientras el
- * trabajo sigue y lanza un ErrorMedios si el proveedor dice que falló.
+ * trabajo sigue y lanza un ErrorMedios si el proveedor dice que falló. Si se acaba la espera lanza
+ * un ErrorMedios TIEMPO (D176), con el último estado que dio el proveedor si `ultimoEstado` lo sabe.
  */
 export async function sondear<T>(
   entorno: EntornoMedios,
   tipo: 'imagen' | 'video',
   quien: string,
   paso: () => Promise<T | undefined>,
+  ultimoEstado?: () => string | undefined,
 ): Promise<T> {
   const { cadaMs, veces } = entorno.sondeo[tipo];
   for (let i = 0; i < veces; i++) {
@@ -124,5 +127,6 @@ export async function sondear<T>(
     const r = await paso();
     if (r !== undefined) return r;
   }
-  throw new ErrorMedios('FALLO', `${quien} no terminó a tiempo (${Math.round((cadaMs * veces) / 1000)} s)`);
+  const estado = ultimoEstado?.();
+  throw new ErrorMedios('TIEMPO', `${quien} no terminó a tiempo (${Math.round((cadaMs * veces) / 1000)} s)${estado ? `; último estado: ${estado}` : ''}`);
 }

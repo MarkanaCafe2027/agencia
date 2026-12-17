@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { crearAdaptador } from '../../src/medios/adaptadores.ts';
 import { clipConAcercamiento, duracion } from '../../src/medios/ffmpeg.ts';
-import { leerModeloKling, segundosKlingOficial } from '../../src/medios/kling_oficial.ts';
+import { estadoKling, leerModeloKling, segundosKlingOficial, tareaDe, videoDe } from '../../src/medios/kling_oficial.ts';
 import { ErrorMedios, type PedidoMedio, type Referencia } from '../../src/medios/tipos.ts';
 import { leerGrabacion, reproducir, type Archivos, type Grabacion } from '../grabadora.ts';
 
@@ -115,6 +115,33 @@ describe('Kling 4.0 Flash por la API oficial', () => {
     expect(e.estadoHttp).toBe(429);
   });
 
+  it('acepta la otra forma de respuesta: data.tasks, task_status «succeed» y task_result.videos (D176)', async () => {
+    const g = variante((x) => {
+      const id = '873420001234567890';
+      x.intercambios[1].respuesta.json.data = { tasks: [{ task_id: id, task_status: 'submitted' }] };
+      x.intercambios[2].respuesta.json.data = {
+        tasks: [{ task_id: id, task_status: 'succeed', task_result: { videos: [{ url: x.intercambios[3].url, duration: '3.04' }] } }],
+      };
+    });
+    const { entorno, pendientes, proveedor } = reproducir(g, archivos);
+    const r = await crearAdaptador(proveedor, entorno).generar(video(2));
+    expect(pendientes).toEqual([]);
+    expect(r.mime).toBe('video/mp4');
+    // Sin usage.output_duration se cobra la duración del video que dio Kling.
+    expect(r.costoUsd).toBeCloseTo(0.094 * 3.04);
+  }, 30_000);
+
+  it('si se acaba la espera, el error es TIEMPO y dice el último estado que dio Kling (D176)', async () => {
+    const g = variante((x) => {
+      x.intercambios = [x.intercambios[0], x.intercambios[1], x.intercambios[1], x.intercambios[1]];
+    });
+    const { entorno, proveedor } = reproducir(g, archivos, { sondeo: { imagen: { cadaMs: 2_000, veces: 3 }, video: { cadaMs: 10_000, veces: 3 } } });
+    const e = await crearAdaptador(proveedor, entorno).generar(video(5)).catch((x) => x);
+    expect(e).toBeInstanceOf(ErrorMedios);
+    expect(e.codigo).toBe('TIEMPO');
+    expect(e.message).toMatch(/no terminó a tiempo \(30 s\); último estado: processing/);
+  });
+
   it('sin MARKANA_KLING_KEY no se crea el adaptador', () => {
     const { entorno, proveedor } = reproducir({ ...leerGrabacion('kling_4_flash'), env: {} }, archivos);
     expect(() => crearAdaptador(proveedor, entorno)).toThrow(/Falta la clave de Kling 4\.0 Flash: la variable MARKANA_KLING_KEY/);
@@ -132,6 +159,19 @@ describe('modelos y segundos de Kling 4', () => {
     expect(leerModeloKling('kling-4.0', 'K')).toMatchObject({ ruta: 'kling-4.0', resolucion: '1080p' });
     expect(() => leerModeloKling('kling-4.0-flash:1080p', 'K')).toThrow(/no hace 1080p/);
     expect(() => leerModeloKling('kling-3.0-turbo', 'K')).toThrow(/no es uno de/);
+  });
+
+  it('lee la tarea y su estado en las formas conocidas (D176)', () => {
+    expect(tareaDe([{ id: 'a', status: 'processing' }, { id: 'b', status: 'succeeded' }], 'b')).toMatchObject({ id: 'b' });
+    expect(tareaDe({ list: [{ task_id: 'b' }] }, 'b')).toMatchObject({ task_id: 'b' });
+    expect(tareaDe({ id: 'b', status: 'processing' }, 'b')).toMatchObject({ status: 'processing' });
+    expect(tareaDe(null, 'b')).toBeUndefined();
+    expect(tareaDe([], 'b')).toBeUndefined();
+    expect(['succeeded', 'succeed', 'SUCCEED', 'completed'].map((s) => estadoKling({ status: s }))).toEqual(['listo', 'listo', 'listo', 'listo']);
+    expect(estadoKling({ task_status: 'failed' })).toBe('fallo');
+    expect(['submitted', 'processing', 'queued', undefined].map((s) => estadoKling({ status: s }))).toEqual(['sigue', 'sigue', 'sigue', 'sigue']);
+    expect(videoDe({ outputs: [{ type: 'cover', url: 'https://x/c.jpg' }, { type: 'video', url: 'https://x/v.mp4' }], usage: { output_duration: '5' } })).toEqual({ url: 'https://x/v.mp4', segundos: 5 });
+    expect(videoDe({})).toEqual({ url: undefined, segundos: undefined });
   });
 
   it('la grabación dice de dónde sale', () => {

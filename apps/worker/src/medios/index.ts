@@ -7,7 +7,7 @@ import { crearAdaptador } from './adaptadores.js';
 import { entornoMedios, type EntornoMedios } from './http.js';
 import { costoEstimado, entraEnElLimite, gastoDelMes, type TipoConfig } from './presupuesto.js';
 import { generadorSimulado } from './simulado.js';
-import { ErrorMedios, esperarMs, ESPERAS_SATURADO_MS, esSaturado, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
+import { ErrorMedios, esperarMs, ESPERAS_SATURADO_MS, esSaturado, esTiempoAgotado, EXTENSION, type FormatoMedio, type GeneradorMedios, type PedidoMedio, type TipoMedio } from './tipos.js';
 
 export * from './tipos.js';
 export type { TipoConfig } from './presupuesto.js';
@@ -193,6 +193,10 @@ export async function generarMedio(
           const ms = ESPERAS_SATURADO_MS[saturados++];
           deps.log.info(`medios: ${p.clave} pidió esperar (429); se reintenta en ${ms / 1000} s.`);
           await (opciones.entorno?.esperar ?? esperarMs)(ms);
+        } else if (esTiempoAgotado(e)) {
+          // D176: sin reintento con el mismo proveedor; pasa al respaldo.
+          deps.log.info(`medios: ${p.clave} no terminó a tiempo; se pasa al siguiente proveedor sin reintentar.`);
+          break;
         }
       }
     }

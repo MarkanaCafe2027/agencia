@@ -61,10 +61,49 @@ interface Respuesta<T> {
 
 interface Tarea {
   id?: string;
-  status?: 'submitted' | 'processing' | 'succeeded' | 'failed';
+  task_id?: string;
+  status?: string;
+  task_status?: string;
   message?: string;
+  task_status_msg?: string;
   outputs?: { type?: string; url?: string; duration?: string }[];
+  task_result?: { videos?: { url?: string; duration?: string }[] };
   usage?: { output_duration?: string };
+}
+
+// D176: la forma exacta de la respuesta de /tasks no se pudo comprobar en la documentación
+// (solo se ve con navegador). Se aceptan las variantes conocidas de Kling: `data` como lista,
+// como objeto con `tasks`/`list`, o como la tarea misma; el estado en `status` o `task_status`
+// (`succeeded` o `succeed`); y el video en `outputs[]` o en `task_result.videos[]`.
+
+/** La tarea `id` dentro de lo que devolvió /tasks, venga como venga `data`. */
+export function tareaDe(data: unknown, id: string): Tarea | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const d = data as Record<string, unknown>;
+  const lista = Array.isArray(data) ? data
+    : Array.isArray(d.tasks) ? d.tasks
+    : Array.isArray(d.list) ? d.list
+    : Array.isArray(d.items) ? d.items
+    : [data];
+  const tareas = lista.filter((t): t is Tarea => !!t && typeof t === 'object');
+  return tareas.find((t) => t.id === id || t.task_id === id) ?? (tareas.length === 1 ? tareas[0] : undefined);
+}
+
+export type EstadoKling = 'listo' | 'fallo' | 'sigue';
+
+export function estadoKling(t: Tarea): EstadoKling {
+  const e = String(t.status ?? t.task_status ?? '').toLowerCase();
+  if (['succeeded', 'succeed', 'success', 'completed', 'complete', 'done'].includes(e)) return 'listo';
+  if (['failed', 'fail', 'error', 'canceled', 'cancelled'].includes(e)) return 'fallo';
+  return 'sigue';
+}
+
+/** La URL del video y los segundos facturados de una tarea terminada. */
+export function videoDe(t: Tarea): { url?: string; segundos?: number } {
+  const salida = t.outputs?.find((o) => o.type === 'video' && o.url) ?? t.outputs?.find((o) => o.url);
+  const otro = t.task_result?.videos?.find((v) => v.url);
+  const segundos = Number(t.usage?.output_duration ?? salida?.duration ?? otro?.duration);
+  return { url: salida?.url ?? otro?.url, segundos: Number.isFinite(segundos) && segundos > 0 ? segundos : undefined };
 }
 
 /** Los errores de Kling que no son «espera y vuelve a probar» se dicen claro y sin el 429. */
@@ -112,28 +151,32 @@ export function klingOficial(p: DatosProveedor, entorno: EntornoMedios): Generad
       } catch (e) {
         traducir(e, quien);
       }
-      const id = creada.data?.id;
+      const id = creada.data?.id ?? creada.data?.task_id;
       if (creada.code !== 0 || !id) throw new ErrorMedios('FALLO', `${quien} no aceptó la tarea (${creada.code ?? '?'}: ${creada.message ?? 'sin mensaje'})`);
 
+      let visto: string | undefined;
       const tarea = await sondear(entorno, 'video', quien, async () => {
-        let r: Respuesta<Tarea[]>;
+        let r: Respuesta<unknown>;
         try {
-          r = await pedirJson<Respuesta<Tarea[]>>(entorno, `${BASE_KLING}/tasks?task_ids=${encodeURIComponent(id)}`, { headers: cabeceras, secretos: [clave], quien });
+          r = await pedirJson<Respuesta<unknown>>(entorno, `${BASE_KLING}/tasks?task_ids=${encodeURIComponent(id)}`, { headers: cabeceras, secretos: [clave], quien });
         } catch (e) {
           traducir(e, quien);
         }
-        const t = r.data?.[0];
-        if (!t || t.status === 'submitted' || t.status === 'processing') return undefined;
-        if (t.status === 'succeeded') return t;
-        throw new ErrorMedios('FALLO', `${quien}: la tarea falló (${t.message || t.status || 'sin estado'})`);
-      });
+        const t = tareaDe(r.data, id);
+        // Lo último que se vio queda en el error si se acaba la espera (D176).
+        visto = t ? String(t.status ?? t.task_status ?? 'sin estado') : `sin la tarea en la respuesta (${JSON.stringify(r).slice(0, 150)})`;
+        if (!t) return undefined;
+        const estado = estadoKling(t);
+        if (estado === 'sigue') return undefined;
+        if (estado === 'listo') return t;
+        throw new ErrorMedios('FALLO', `${quien}: la tarea falló (${t.message || t.task_status_msg || t.status || t.task_status || 'sin estado'})`);
+      }, () => visto);
 
-      const url = tarea.outputs?.find((o) => o.type === 'video')?.url;
-      if (!url) throw new ErrorMedios('FALLO', `${quien} terminó sin video`);
+      const { url, segundos: facturados } = videoDe(tarea);
+      if (!url) throw new ErrorMedios('FALLO', `${quien} terminó sin video (${JSON.stringify(tarea).slice(0, 150)})`);
       const bytes = await descargar(entorno, url, quien, MAX_VIDEO);
       // Se cobra lo que Kling dice que facturó; si no lo dice, lo pedido.
-      const facturados = Number(tarea.usage?.output_duration);
-      const costoUsd = (p.costoUnidad ?? 0) * (Number.isFinite(facturados) && facturados > 0 ? facturados : duracion);
+      const costoUsd = (p.costoUnidad ?? 0) * (facturados ?? duracion);
       return { bytes: await ajustarVideoAFormato(bytes, pedido.formato, segundos), mime: 'video/mp4', costoUsd };
     },
   };

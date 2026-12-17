@@ -55,7 +55,7 @@ export interface DatosProveedor {
 
 export class ErrorMedios extends Error {
   constructor(
-    public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'SIN_PROMPT' | 'SIN_VOCES' | 'MONTAJE' | 'SIMULADO_EN_LA_NUBE',
+    public codigo: 'SIN_ADAPTADOR' | 'LIMITE' | 'FALLO' | 'TIEMPO' | 'SIN_PROMPT' | 'SIN_VOCES' | 'MONTAJE' | 'SIMULADO_EN_LA_NUBE',
     mensaje: string,
     /** El estado HTTP del proveedor, si respondió con error (D168: el 429 espera antes de reintentar). */
     public estadoHttp?: number,
@@ -68,6 +68,15 @@ export class ErrorMedios extends Error {
 /** ¿El proveedor dijo «demasiados pedidos» (HTTP 429)? Entonces conviene esperar antes de reintentar. */
 export function esSaturado(e: unknown): boolean {
   return e instanceof ErrorMedios && e.estadoHttp === 429;
+}
+
+/**
+ * ¿Se acabó la espera sin que el proveedor terminara? Entonces no se reintenta con el mismo: la
+ * tarea puede seguir corriendo (y cobrándose) allá, y otro intento igual gasta otra espera entera
+ * (D176). Se pasa directo al respaldo.
+ */
+export function esTiempoAgotado(e: unknown): boolean {
+  return e instanceof ErrorMedios && e.codigo === 'TIEMPO';
 }
 
 /** Esperas antes de reintentar tras un 429: cada una agrega un intento (D168). */
