@@ -8,6 +8,7 @@ import { useState } from "react";
 import { llamarApi } from "@/lib/cliente";
 import { usd } from "@/lib/formato";
 import type { TarjetaMedio } from "@/lib/medios";
+import { agruparProveedores, type GrupoProveedor } from "@/lib/proveedores";
 
 const NOMBRE: Record<string, string> = { imagen: "Imagen", video: "Video", voz: "Voz", musica: "Música" };
 const APAGADO: Record<string, string> = {
@@ -47,6 +48,68 @@ function BarraGasto({ gasto, limite, tipo }: { gasto: number; limite: number; ti
   );
 }
 
+/** «Proveedor» y, si la plataforma tiene varios, «Modelo» (D178). Elegir cualquiera guarda la clave. */
+function Selector({
+  etiqueta, medio, grupos, valor, ocupado, excluida, vacio, alElegir,
+}: {
+  etiqueta: string;
+  medio: string;
+  grupos: GrupoProveedor[];
+  valor: string;
+  ocupado: boolean;
+  /** La clave que no se puede elegir (el respaldo no repite al principal). */
+  excluida?: string;
+  /** Texto de la opción sin elección; solo el respaldo la tiene. */
+  vacio?: string;
+  alElegir: (clave: string) => void;
+}) {
+  const grupo = grupos.find((g) => g.modelos.some((m) => m.clave === valor));
+  const libre = (g: GrupoProveedor) => g.modelos.find((m) => m.clave !== excluida);
+  return (
+    <div className="grid content-start gap-2">
+      <label className="text-sm font-semibold">
+        {etiqueta}
+        <select
+          aria-label={`${etiqueta} de ${medio}`}
+          className={`mt-1 ${campo}`}
+          value={grupo?.id ?? ""}
+          disabled={ocupado}
+          onChange={(e) => {
+            const nuevo = grupos.find((g) => g.id === e.target.value);
+            alElegir(nuevo ? (libre(nuevo)?.clave ?? "") : "");
+          }}
+        >
+          {vacio && <option value="">{vacio}</option>}
+          {grupos.map((g) => (
+            <option key={g.id} value={g.id} disabled={!libre(g)}>
+              {g.nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+      {grupo && (grupo.modelos.length > 1 || grupo.nombre !== grupo.modelos[0].nombre) && (
+        <label className="text-sm font-semibold">
+          Modelo
+          <select
+            aria-label={`Modelo del ${etiqueta.toLowerCase()} de ${medio}`}
+            className={`mt-1 ${campo}`}
+            value={valor}
+            disabled={ocupado}
+            onChange={(e) => alElegir(e.target.value)}
+          >
+            {grupo.modelos.map((m) => (
+              <option key={m.clave} value={m.clave} disabled={m.clave === excluida}>
+                {m.modelo_nombre}
+                {m.costo_unidad_usd == null ? "" : ` · ${usd(m.costo_unidad_usd)} por segundo`}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
 function Tarjeta({ marca, inicial }: { marca: string; inicial: TarjetaMedio }) {
   const [t, setT] = useState(inicial);
   const [limite, setLimite] = useState(String(inicial.limite_usd));
@@ -54,6 +117,7 @@ function Tarjeta({ marca, inicial }: { marca: string; inicial: TarjetaMedio }) {
   const [guardando, setGuardando] = useState(false);
   const nombre = NOMBRE[t.tipo] ?? t.tipo;
   const elegido = t.proveedores.find((p) => p.clave === t.proveedor);
+  const grupos = agruparProveedores(t.proveedores);
 
   async function cambiar(cuerpo: Record<string, unknown>) {
     setGuardando(true);
@@ -95,40 +159,28 @@ function Tarjeta({ marca, inicial }: { marca: string; inicial: TarjetaMedio }) {
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-semibold">
-          Proveedor
-          <select
-            aria-label={`Proveedor de ${nombre.toLowerCase()}`}
-            className={`mt-1 ${campo}`}
-            value={t.proveedor}
-            disabled={guardando}
-            onChange={(e) => cambiar({ proveedor: e.target.value })}
-          >
-            {t.proveedores.map((p) => (
-              <option key={p.clave} value={p.clave}>
-                {p.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Respaldo
-          <select
-            aria-label={`Respaldo de ${nombre.toLowerCase()}`}
-            className={`mt-1 ${campo}`}
-            value={t.respaldo ?? ""}
-            disabled={guardando}
-            onChange={(e) => cambiar({ respaldo: e.target.value || null })}
-          >
-            <option value="">Sin respaldo</option>
-            {t.proveedores.map((p) => (
-              <option key={p.clave} value={p.clave} disabled={p.clave === t.proveedor}>
-                {p.nombre}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Selector
+          etiqueta="Proveedor"
+          medio={nombre.toLowerCase()}
+          grupos={grupos}
+          valor={t.proveedor}
+          ocupado={guardando}
+          alElegir={(proveedor) => cambiar({ proveedor })}
+        />
+        <Selector
+          etiqueta="Respaldo"
+          medio={nombre.toLowerCase()}
+          grupos={grupos}
+          valor={t.respaldo ?? ""}
+          ocupado={guardando}
+          excluida={t.proveedor}
+          vacio="Sin respaldo"
+          alElegir={(respaldo) => cambiar({ respaldo: respaldo || null })}
+        />
       </div>
+      {[t.proveedor, t.respaldo].includes("higgsfield_kling3_4k") && (
+        <p className="text-sm text-gris">Kling 3.0 4K se cobra como 4K, pero el video de la pieza se entrega en 1080p.</p>
+      )}
 
       <p className="text-sm">
         Costo: <strong>{elegido?.costo_unidad_usd == null ? "sin cargar" : `${usd(elegido.costo_unidad_usd)} ${t.unidad}`}</strong>

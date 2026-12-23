@@ -1016,3 +1016,10 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **`cerrarCaidas` (`apps/panel/lib/ejecuciones.ts`):** pasa a `error` (con `terminada_en`) las ejecuciones de cualquier tipo «en curso» desde hace más de 100 minutos (`MINUTOS_CAIDA`; ningún trabajo pasa de 90). La llama `fotoAgencia` antes de elegir qué mostrar, y `generarPlan` con `plan_semanal`, como antes. El panel solo puede cambiar `estado` y `terminada_en` de `ejecuciones`: los pasos y medios de esa ejecución quedan como estaban.
   - **Prueba:** `c3.test.ts` (una de 17 horas se cierra y no tapa a la última). No se corrió: las pruebas de base reinician la base local.
   - **Incidente del mismo día:** un `gcloud run jobs update --update-secrets=MARKANA_HIGGSFIELD_KEY=…` con el secreto sin crear dejó `markana-plan` y `markana-rehacer` en `Ready: False` (Cloud Run guarda la configuración aunque falle) y el panel no podía lanzarlos (400). Se arregló con `--remove-secrets=MARKANA_HIGGSFIELD_KEY`. El secreto se crea primero con `07_secretos.sh` y solo después se monta.
+
+- **D178 · Ajustes › Medios: se elige Proveedor y Modelo; Wan 3.0 y Kling 3.0 4K en Higgsfield (23 de diciembre).** El dueño quiere elegir el modelo de video dentro de Higgsfield.
+  - **Pantalla:** los modelos de Higgsfield se juntan en un solo proveedor con un segundo selector «Modelo» y su costo por segundo (`lib/proveedores.ts`), igual en Respaldo. La base y la API no cambian: cada modelo sigue siendo una fila de `proveedores_medios`.
+  - **Lista fija:** la API de Higgsfield no ofrece listar modelos. Agregar otro pide su entrada en `MODELOS` (`higgsfield.ts`), en `adaptadores.ts` y su fila en SQL.
+  - **Precios (`027_higgsfield_modelos.sql`):** en 720p, Wan 3.0 US$0,075/s, Seedance 2.0 US$0,1735/s y Kling 3.0 Turbo US$0,0839/s; Kling 3.0 4K US$0,3151/s. Los de 026 eran de otra resolución: Seedance salía a menos de la mitad de lo real.
+  - **Kling 3.0 4K:** se entrega a 1080 px de ancho como todos los videos; la pantalla lo avisa.
+  - **Pendiente:** ninguna generación real. El costo sale del precio guardado; no se usa `POST /estimate`.

@@ -1,5 +1,5 @@
-// Video por Higgsfield (D175): respaldo de Kling con otra empresa. Seedance 2.0 (por defecto, el más
-// barato) y Kling 3.0 Turbo animan la foto de la escena (image-to-video).
+// Video por Higgsfield (D175, D178): otra empresa que Kling. Seedance 2.0 (el respaldo), Wan 3.0,
+// Kling 3.0 Turbo y Kling 3.0 4K animan la foto de la escena (image-to-video).
 // La clave es el Key ID y el Secret de console.higgsfield.ai juntos, `ID:SECRET`, en el secreto
 // <marca>-higgsfield-key (MARKANA_HIGGSFIELD_KEY); va como `Authorization: Key ID:SECRET`.
 // proveedores_medios.modelo es el endpoint (`bytedance/seedance-2.0/image-to-video`) y puede llevar
@@ -9,7 +9,8 @@
 // URLs públicas); (2) se pide el video; (3) se consulta `status_url` hasta `completed`; (4) se baja
 // y (5) se borra el pedido en Higgsfield, que si no guarda la foto y el video 7 días.
 // No hay `aspect_ratio` (el video sale con la proporción de la foto) ni prompt negativo: lo que la
-// marca nunca quiere ver va en el prompt. Seedance se pide sin audio: el editor monta voz y música.
+// marca nunca quiere ver va en el prompt. Se pide sin audio: el editor monta voz y música.
+// El video siempre se entrega al tamaño del formato (1080 px de ancho), también el del modelo 4K.
 
 import { ajustarVideoAFormato, cuadroAlFormato, NEGATIVO_MARCA } from './normalizar.js';
 import { claveDe, descargar, MAX_VIDEO, pedirJson, sondear, type EntornoMedios } from './http.js';
@@ -21,6 +22,10 @@ interface Modelo {
   min: number;
   max: number;
   resoluciones: string[];
+  /** La que se pide si el modelo no dice otra (720p si no se indica aquí). */
+  porDefecto?: string;
+  /** El endpoint no recibe el campo `resolution` (su resolución es fija). */
+  sinResolucion?: boolean;
   /** Campos fijos del pedido de ese modelo. */
   extra?: Record<string, unknown>;
 }
@@ -28,14 +33,16 @@ interface Modelo {
 const MODELOS: Record<string, Modelo> = {
   'bytedance/seedance-2.0/image-to-video': { min: 4, max: 15, resoluciones: ['480p', '720p', '1080p', '4k'], extra: { generate_audio: false } },
   'kling-video/v3.0-turbo/image-to-video': { min: 3, max: 15, resoluciones: ['720p', '1080p'] },
+  'alibaba/wan-3.0/image-to-video': { min: 2, max: 30, resoluciones: ['480p', '720p', '1080p'], extra: { generate_audio: false } },
+  'kling-video/v3.0/4k/image-to-video': { min: 3, max: 15, resoluciones: ['4k'], porDefecto: '4k', sinResolucion: true, extra: { sound: 'off' } },
 };
 
-/** `bytedance/seedance-2.0/image-to-video:1080p` → endpoint y resolución (720p si no se dice). */
+/** `bytedance/seedance-2.0/image-to-video:1080p` → endpoint y resolución (sin «:», la del modelo). */
 export function leerModeloHiggsfield(modelo: string, quien: string): { ruta: string; resolucion: string; datos: Modelo } {
   const [ruta, pedida] = modelo.split(':');
   const datos = MODELOS[ruta];
   if (!datos) throw new ErrorMedios('SIN_ADAPTADOR', `${quien}: el modelo ${ruta} no es uno de ${Object.keys(MODELOS).join(', ')}`);
-  const resolucion = pedida ?? '720p';
+  const resolucion = pedida ?? datos.porDefecto ?? '720p';
   if (!datos.resoluciones.includes(resolucion)) {
     throw new ErrorMedios('SIN_ADAPTADOR', `${quien}: ${ruta} no hace ${resolucion} (solo ${datos.resoluciones.join(', ')})`);
   }
@@ -144,7 +151,7 @@ export function higgsfieldVideo(p: DatosProveedor, entorno: EntornoMedios): Gene
             prompt: `${pedido.prompt}\nAvoid: ${NEGATIVO_MARCA}.`.slice(0, 2500),
             image_url: imagen,
             duration: duracion,
-            resolution: resolucion,
+            ...(datos.sinResolucion ? {} : { resolution: resolucion }),
             ...datos.extra,
           }),
           secretos,

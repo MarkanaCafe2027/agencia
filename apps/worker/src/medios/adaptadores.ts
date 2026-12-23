@@ -23,6 +23,9 @@ const FABRICAS: Record<string, (p: DatosProveedor, e: EntornoMedios) => Generado
   // D175: Higgsfield, respaldo de Kling con otra empresa.
   higgsfield_seedance: higgsfieldVideo,
   higgsfield_kling3: higgsfieldVideo,
+  // D178: los otros modelos de Higgsfield que se eligen en Ajustes.
+  higgsfield_wan3: higgsfieldVideo,
+  higgsfield_kling3_4k: higgsfieldVideo,
   runway,
 };
 

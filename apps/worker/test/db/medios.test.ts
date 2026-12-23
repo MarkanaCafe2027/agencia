@@ -76,9 +76,9 @@ function generadorFalso(costoUsd: number, falla = false): GeneradorMedios & { pe
 }
 
 describe('005_medios.sql', () => {
-  it('trae los 19 proveedores (8 de 005, 6 de audio en 006, Gemini Image en 016, Kling 4 en 025 y Higgsfield en 026), los interruptores apagados y las reglas de CLAUDE.md', async () => {
+  it('trae los 21 proveedores (8 de 005, 6 de audio en 006, Gemini Image en 016, Kling 4 en 025 y Higgsfield en 026 y 027), los interruptores apagados y las reglas de CLAUDE.md', async () => {
     expect((await filas('select clave from proveedores_medios order by clave')).map((r) => r.clave)).toEqual([
-      'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'higgsfield_kling3', 'higgsfield_seedance', 'kling_4', 'kling_4_flash', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
+      'elevenlabs', 'flux', 'google_tts_chirp3', 'google_tts_gemini', 'higgsfield_kling3', 'higgsfield_kling3_4k', 'higgsfield_seedance', 'higgsfield_wan3', 'kling_4', 'kling_4_flash', 'kling_imagen', 'kling_video', 'runway', 'simulado_imagen',
       'simulado_musica', 'simulado_video', 'simulado_voz', 'vertex_gemini_imagen', 'vertex_imagen', 'vertex_lyria', 'vertex_veo',
     ]);
     expect(await filas(`select m.tipo, p.clave, m.habilitado from medios_config m join proveedores_medios p on p.id = m.proveedor_id order by m.tipo`))

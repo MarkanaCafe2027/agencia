@@ -78,6 +78,21 @@ describe('Higgsfield: Seedance 2.0', () => {
     expect(r.costoUsd).toBeCloseTo(0.315);
   }, 30_000);
 
+  it.each([
+    ['higgsfield_wan3', 'alibaba/wan-3.0/image-to-video', { duration: 5, resolution: '720p', generate_audio: false }],
+    ['higgsfield_kling3_4k', 'kling-video/v3.0/4k/image-to-video', { duration: 5, sound: 'off' }],
+  ])('%s: su endpoint y sus campos, sin audio (D178)', async (clave, modelo, campos) => {
+    const g = variante((x) => {
+      x.proveedor = { ...x.proveedor, clave, modelo };
+      x.intercambios[PEDIDO].url = `https://api.higgsfield.ai/${modelo}`;
+    });
+    const { entorno, vistos, pendientes, proveedor } = reproducir(g, archivos);
+    await crearAdaptador(proveedor, entorno).generar(video(5));
+    expect(pendientes).toEqual([]);
+    expect(vistos[PEDIDO].cuerpo).toMatchObject(campos);
+    if (!('resolution' in campos)) expect(vistos[PEDIDO].cuerpo).not.toHaveProperty('resolution');
+  }, 30_000);
+
   it('sin foto de la escena no llama a nadie y lo dice', async () => {
     const { entorno, vistos, proveedor } = reproducir(leerGrabacion('higgsfield_seedance'), archivos);
     await expect(crearAdaptador(proveedor, entorno).generar(video(5, false))).rejects.toThrow(/necesita una foto de referencia/);
