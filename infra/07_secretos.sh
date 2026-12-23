@@ -2,12 +2,13 @@
 # 11.5, 11.8, 13.6 y 13.8: las claves de servicios externos, por marca. Cada una la lee solo el
 # worker de su marca. Las de la base las guarda 08_db_scripts.sh. Para cambiar una: REEMPLAZAR=1.
 # SOLO=consultora pide solo las de esa marca (por ejemplo, para cambiar el relleno de 20_consultora.sh).
+# SECRETO=nombre pide solo ese: REEMPLAZAR=1 SECRETO=markana-opencode-key (D179).
 source "$(dirname "$0")/config.sh"
 SOLO="${SOLO:-}"
 
 # nombre-del-secreto|Variable del worker|obligatoria (1) u opcional (0)
 SECRETOS_MARKANA="
-markana-opencode-key|OPENCODE_KEY (modelos de los agentes)|1
+markana-opencode-key|OPENCODE_KEY (modelos de los agentes; varias, separadas por coma)|1
 markana-apify|APIFY_TOKEN (tendencias de TikTok)|1
 markana-clima|CLIMA_API_KEY (Weather API de Google Maps Platform)|1
 markana-instagram|IG_TOKEN (Meta, para publicar en Instagram)|0
@@ -25,6 +26,7 @@ pedir_y_guardar() {
   # La lista va por el descriptor 3: el teclado (stdin) queda para las claves.
   while IFS='|' read -r -u 3 nombre texto oblig; do
     [ -n "$nombre" ] || continue
+    [ -z "${SECRETO:-}" ] || [ "$nombre" = "$SECRETO" ] || continue
     if existe secrets describe "$nombre" && [ "${REEMPLAZAR:-0}" != "1" ]; then
       # Igual se asegura de que lo lea su worker.
       g secrets add-iam-policy-binding "$nombre" --member="serviceAccount:$(sa "sa-worker-$marca")" \

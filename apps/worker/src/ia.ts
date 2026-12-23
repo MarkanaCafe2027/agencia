@@ -58,6 +58,9 @@ export class ErrorIA extends Error {
 
 const RUTA_POR_DEFECTO = { openai: 'v1/chat/completions', anthropic: 'v1/messages' } as const;
 
+/** Respuestas que dependen de la cuenta de la clave: sin saldo, sin permiso o en su límite (D179). */
+const RECHAZO_DE_CUENTA = new Set([401, 402, 403, 429]);
+
 export const TIEMPO_MAX_POR_DEFECTO_MS = 300_000;
 /** 50 tokens por segundo: kimi-k3.1-pro escribió unos 70 en la nube, así queda margen (D160). */
 export const MS_POR_TOKEN = 20;
@@ -81,8 +84,31 @@ export function crearClienteOpenCode(
   msPorToken = MS_POR_TOKEN,
 ): ClienteIA {
   if (!baseUrl) throw new Error('Falta OPENCODE_BASE_URL.');
-  if (!clave) throw new Error('Falta OPENCODE_KEY.');
+  // D179: una o varias claves separadas por coma, en orden de uso.
+  const claves = (clave ?? '').split(',').map((c) => c.trim()).filter(Boolean);
+  if (!claves.length) throw new Error('Falta OPENCODE_KEY.');
   const base = baseUrl.replace(/\/+$/, '');
+  /** La última clave que no fue rechazada; los pedidos siguientes empiezan por ella. */
+  let actual = 0;
+
+  /** Prueba cada clave una vez mientras la respuesta sea un rechazo de la cuenta. */
+  async function conRotacion(enviar: (clave: string) => Promise<Response>): Promise<Response> {
+    const primera = actual;
+    for (let n = 0; ; n++) {
+      const i = (primera + n) % claves.length;
+      const r = await enviar(claves[i]);
+      if (!RECHAZO_DE_CUENTA.has(r.status)) {
+        actual = i;
+        return r;
+      }
+      if (n === claves.length - 1) return r;
+      // Nunca se escribe la clave, solo su posición.
+      console.warn(
+        `OpenCode: la clave ${i + 1} de ${claves.length} respondió ${r.status}; se prueba la ${((i + 1) % claves.length) + 1}.`,
+      );
+      await r.body?.cancel();
+    }
+  }
 
   return {
     async pedir(p) {
@@ -111,19 +137,22 @@ export function crearClienteOpenCode(
         'user-agent': USER_AGENT,
         'x-opencode-session': p.sesion ?? sesionDe(PROCESO, p.agente),
       };
-      const encabezados: Record<string, string> = anthropic
-        ? { ...comunes, 'x-api-key': clave, 'anthropic-version': '2023-06-01' }
-        : { ...comunes, authorization: `Bearer ${clave}` };
+      const encabezados = (k: string): Record<string, string> =>
+        anthropic
+          ? { ...comunes, 'x-api-key': k, 'anthropic-version': '2023-06-01' }
+          : { ...comunes, authorization: `Bearer ${k}` };
 
       const tiempo = tiempoDePedido(tiempoMaxMs, p.maxTokens, msPorToken);
       let r: Response;
       try {
-        r = await fetchFn(url, {
-          method: 'POST',
-          headers: encabezados,
-          body: JSON.stringify(cuerpo),
-          signal: AbortSignal.timeout(tiempo),
-        });
+        r = await conRotacion((k) =>
+          fetchFn(url, {
+            method: 'POST',
+            headers: encabezados(k),
+            body: JSON.stringify(cuerpo),
+            signal: AbortSignal.timeout(tiempo),
+          }),
+        );
       } catch (e) {
         if ((e as Error).name === 'TimeoutError') {
           throw new ErrorIA(`${p.modelo.modelId} no respondió en ${Math.round(tiempo / 1000)} s.`);

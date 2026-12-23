@@ -1023,3 +1023,10 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **Precios (`027_higgsfield_modelos.sql`):** en 720p, Wan 3.0 US$0,075/s, Seedance 2.0 US$0,1735/s y Kling 3.0 Turbo US$0,0839/s; Kling 3.0 4K US$0,3151/s. Los de 026 eran de otra resolución: Seedance salía a menos de la mitad de lo real.
   - **Kling 3.0 4K:** se entrega a 1080 px de ancho como todos los videos; la pantalla lo avisa.
   - **Pendiente:** ninguna generación real. El costo sale del precio guardado; no se usa `POST /estimate`.
+
+- **D179 · Varias claves de OpenCode (23 de diciembre).** Si la cuenta de la clave llegaba a su límite de consumo, los agentes no podían avanzar.
+  - **Configuración:** `OPENCODE_KEY` acepta una o varias claves separadas por coma, en orden de uso. No cambian los nombres de secretos ni los scripts de `infra/`.
+  - **Cuándo cambia:** ante 401, 402, 403 o 429 prueba la siguiente, una vez cada una; los errores del servidor y el tiempo agotado no cambian de clave. Cada proceso recuerda la que funcionó y en un trabajo nuevo empieza por la primera.
+  - **En la nube:** `REEMPLAZAR=1 SECRETO=markana-opencode-key bash infra/07_secretos.sh` pide solo esa clave. Se cambia después de desplegar este código.
+  - **Registro:** el aviso dice la posición de la clave, nunca su valor.
+  - **Pendiente:** no se probó contra una cuenta real en su límite; falta confirmar con qué estado responde el plan Go en ese caso.

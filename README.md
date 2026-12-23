@@ -29,7 +29,7 @@ Los nombres son los mismos que tendrán los secretos y variables en la nube. Los
 | Variable | Para qué | En la nube |
 | --- | --- | --- |
 | `DB_NAME`, `DB_USER`, `DB_PASS` | Base y usuario propios de la marca (`DB_PASS` = `CLAVE_WORKER_MARKANA`) | Secreto |
-| `OPENCODE_BASE_URL`, `OPENCODE_KEY` | Modelos de los agentes | Secreto |
+| `OPENCODE_BASE_URL`, `OPENCODE_KEY` | Modelos de los agentes. `OPENCODE_KEY` admite varias claves separadas por coma (D179) | Secreto |
 | `APIFY_TOKEN` | Hashtags de TikTok por Apify (tendencias, D145) | Secreto `markana-apify` |
 | `CLIMA_API_KEY` | Weather API de Google Maps Platform (tendencias, D145) | Secreto |
 | `TENDENCIAS_GOOGLE_RSS`, `TENDENCIAS_NOTICIAS_RSS` | Opcionales: otros feeds de tendencias | Variable |

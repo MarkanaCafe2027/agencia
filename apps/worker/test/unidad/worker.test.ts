@@ -78,6 +78,51 @@ describe('cliente de IA (OpenCode Go)', () => {
     await expect(ia.pedir(pedido(modelo()))).rejects.toMatchObject({ name: 'ErrorIA', estado: 503 });
   });
 
+  /** Un fetch que responde según la clave que recibe y anota cuál se usó. */
+  function fetchPorClave(estados: Record<string, number>) {
+    const usadas: string[] = [];
+    const fn = (async (_url: string, init: RequestInit) => {
+      const h = init.headers as Record<string, string>;
+      const clave = h['x-api-key'] ?? h.authorization.replace('Bearer ', '');
+      usadas.push(clave);
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'hola' } }] }), { status: estados[clave] ?? 200 });
+    }) as unknown as typeof fetch;
+    return { fn, usadas };
+  }
+
+  it('D179: si la cuenta de una clave está en su límite, usa la siguiente y se queda con ella', async () => {
+    const f = fetchPorClave({ a: 429 });
+    const ia = crearClienteOpenCode('https://x', ' a , b ', f.fn);
+    expect((await ia.pedir(pedido(modelo()))).texto).toBe('hola');
+    await ia.pedir(pedido(modelo()));
+    expect(f.usadas).toEqual(['a', 'b', 'b']);
+  });
+
+  it('D179: cuando la segunda se agota, vuelve a probar la primera', async () => {
+    const estados: Record<string, number> = { a: 429 };
+    const f = fetchPorClave(estados);
+    const ia = crearClienteOpenCode('https://x', 'a,b', f.fn);
+    await ia.pedir(pedido(modelo()));
+    delete estados.a;
+    estados.b = 402;
+    await ia.pedir(pedido(modelo()));
+    expect(f.usadas).toEqual(['a', 'b', 'b', 'a']);
+  });
+
+  it('D179: si todas fallan, cada una se prueba una vez y queda el último estado', async () => {
+    const f = fetchPorClave({ a: 429, b: 401 });
+    const ia = crearClienteOpenCode('https://x', 'a,b', f.fn);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toMatchObject({ name: 'ErrorIA', estado: 401 });
+    expect(f.usadas).toEqual(['a', 'b']);
+  });
+
+  it('D179: una falla del servidor no cambia de clave', async () => {
+    const f = fetchPorClave({ a: 503 });
+    const ia = crearClienteOpenCode('https://x', 'a,b', f.fn);
+    await expect(ia.pedir(pedido(modelo()))).rejects.toMatchObject({ estado: 503 });
+    expect(f.usadas).toEqual(['a']);
+  });
+
   it('una respuesta vacía también es un error', async () => {
     const ia = crearClienteOpenCode('https://x', 'k', fetchFalso({ choices: [{ message: { content: '' } }] }).fn);
     await expect(ia.pedir(pedido(modelo()))).rejects.toBeInstanceOf(ErrorIA);

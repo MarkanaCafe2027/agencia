@@ -196,6 +196,13 @@ describe('scripts de infra/', () => {
     for (const l of permisos) expect(l).toMatch(/serviceAccount:sa-worker-markana@p\.iam\.gserviceaccount\.com --role=roles\/secretmanager\.secretAccessor/);
   });
 
+  it('D179: con SECRETO se pide solo ese, y admite varias claves separadas por coma', () => {
+    const r = correr('07_secretos.sh', { entrada: 'uno,dos\nuno,dos\n', env: { SECRETO: 'markana-opencode-key' } });
+    expect(r.status, r.stderr).toBe(0);
+    expect(crea(r.llamadas).map((l) => l.split(' ')[4])).toEqual(['markana-opencode-key']);
+    expect(r.stdin.split('\n').filter(Boolean)).toEqual(['uno,dos']);
+  });
+
   it('Paso 12: usuarios con SQL (no cloudsqlsuperuser), claves a Secret Manager y scripts en orden', () => {
     const claves = ['pg', 'pg', 'wm', 'wm', 'pm', 'pm', 'wc', 'wc', 'pc', 'pc'].join('\n') + '\n';
     const r = correr('08_db_scripts.sh', { entrada: claves });
