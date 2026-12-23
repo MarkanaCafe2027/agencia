@@ -113,7 +113,8 @@ export function higgsfieldVideo(p: DatosProveedor, entorno: EntornoMedios): Gene
     try {
       r = await entorno.fetch(destino.upload_url, {
         method: 'PUT',
-        headers: { 'content-type': 'image/png', ...(destino.upload_headers ?? {}) },
+        // D180: las firmadas van tal cual; otro content-type se uniría al suyo y la firma no coincide.
+        headers: destino.upload_headers ?? { 'content-type': 'image/png' },
         body: new Uint8Array(png),
         signal: AbortSignal.timeout(60_000),
       });

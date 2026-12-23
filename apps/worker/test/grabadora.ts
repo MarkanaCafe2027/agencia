@@ -54,7 +54,8 @@ export function reproducir(g: Grabacion, archivos: Archivos, cambios: Partial<En
   const falso = async (entrada: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = String(entrada);
     const metodo = (init.method ?? 'GET').toUpperCase();
-    const cabeceras = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
+    // Como fetch: un nombre repetido con otras mayúsculas se une («a, b»).
+    const cabeceras = Object.fromEntries(new Headers((init.headers ?? {}) as Record<string, string>));
     vistos.push({ metodo, url, cabeceras, cuerpo: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
     const sig = pendientes.shift();
     if (!sig) throw new Error(`pedido no grabado: ${metodo} ${url}`);

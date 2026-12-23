@@ -1030,3 +1030,8 @@ Prioridad de las fuentes: `markana_marca/` manda, luego `CLAUDE.md` y después `
   - **En la nube:** `REEMPLAZAR=1 SECRETO=markana-opencode-key bash infra/07_secretos.sh` pide solo esa clave. Se cambia después de desplegar este código.
   - **Registro:** el aviso dice la posición de la clave, nunca su valor.
   - **Pendiente:** no se probó contra una cuenta real en su límite; falta confirmar con qué estado responde el plan Go en ese caso.
+
+- **D180 · Higgsfield rechazaba la foto con 403 (23 de diciembre).** En la nube fallaban todos los videos al subir la foto.
+  - **Causa:** el worker agregaba `content-type` a las `upload_headers` que ya traen `Content-Type`; `fetch` los unía (`image/png, image/png`) y la firma no coincidía.
+  - **Arreglo:** se mandan las cabeceras firmadas tal cual. La grabadora de pruebas ahora une los nombres repetidos como `fetch`.
+  - **Pendiente:** confirmarlo con una generación real.
