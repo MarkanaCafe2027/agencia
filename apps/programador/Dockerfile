@@ -2,7 +2,7 @@
 # (docker compose: context ".", dockerfile "apps/programador/Dockerfile") para usar el
 # package-lock.json de los workspaces. No se despliega en la nube.
 
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY apps/programador/package.json apps/programador/
@@ -10,7 +10,7 @@ RUN npm ci -w @agencia/programador --include-workspace-root=false
 COPY apps/programador apps/programador
 RUN npm run build -w @agencia/programador
 
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 # Parches de seguridad de Debian (D147).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
